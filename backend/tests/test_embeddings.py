@@ -79,3 +79,22 @@ def test_gemini_embedder_espera_o_retry_delay_informado():
     g = GeminiEmbedder(Cliente(), "gemini-embedding-001", 768, dormir=esperas.append)
     g.embed_documentos(["a"])
     assert esperas == [18]  # retryDelay + 1 s de folga
+
+
+def test_gemini_embedder_limita_espera_a_um_minuto():
+    esperas = []
+
+    class ErroCotaDiaria(Exception):
+        code = 429
+
+        def __str__(self):
+            return "429 RESOURCE_EXHAUSTED {'retryDelay': '57793s'}"
+
+    class Cliente(ClienteFalso):
+        def embed_content(self, model, contents, config):
+            if not esperas:
+                raise ErroCotaDiaria()
+            return super().embed_content(model, contents, config)
+
+    GeminiEmbedder(Cliente(), "gemini-embedding-001", 768, dormir=esperas.append).embed_documentos(["a"])
+    assert esperas == [65]

@@ -62,7 +62,8 @@ class GeminiEmbedder:
                 if not temporario or n == self._tentativas - 1:
                     raise
                 m = _RETRY_DELAY.search(str(e))
-                espera = float(m.group(1)) + 1 if m else min(60.0, self._espera_s * 2**n)
+                # cotas por minuto zeram em até 60 s; retryDelay enorme (cota diária) não pode travar o processo
+                espera = min(65.0, float(m.group(1)) + 1) if m else min(60.0, self._espera_s * 2**n)
                 self._dormir(espera)
         raise RuntimeError("inalcançável")
 
