@@ -51,3 +51,31 @@ def test_gemini_embedder_consulta_e_repeticao():
     g = GeminiEmbedder(cliente, "gemini-embedding-001", 768, espera_s=0)
     v = g.embed_consulta("aditivo")
     assert len(v) == 768 and cliente.chamadas[0].config.task_type == "RETRIEVAL_QUERY"
+
+
+def test_gemini_embedder_lotes_respeitam_tamanho_do_texto():
+    cliente = ClienteFalso()
+    g = GeminiEmbedder(cliente, "gemini-embedding-001", 768, max_chars=1000)
+    g.embed_documentos(["x" * 400] * 5)
+    assert [len(ch.contents) for ch in cliente.chamadas] == [2, 2, 1]
+
+
+class ErroCota(Exception):
+    code = 429
+
+    def __str__(self):
+        return "429 RESOURCE_EXHAUSTED {'retryDelay': '17s', 'quotaValue': '30000'}"
+
+
+def test_gemini_embedder_espera_o_retry_delay_informado():
+    esperas = []
+
+    class Cliente(ClienteFalso):
+        def embed_content(self, model, contents, config):
+            if not self.chamadas and not esperas:
+                raise ErroCota()
+            return super().embed_content(model, contents, config)
+
+    g = GeminiEmbedder(Cliente(), "gemini-embedding-001", 768, dormir=esperas.append)
+    g.embed_documentos(["a"])
+    assert esperas == [18]  # retryDelay + 1 s de folga

@@ -25,12 +25,28 @@ def _normalizar(v: list[float]) -> list[float]:
     return [x / n for x in v] if n else v
 
 
+_RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
+
+
 class GeminiEmbedder:
+    """Embeddings Gemini em lotes limitados por quantidade e por tamanho (cota de tokens/minuto).
+
+    Em erro 429 espera o retryDelay informado pela API; em 5xx, backoff exponencial."""
+
     LOTE = 100
 
-    def __init__(self, client, modelo: str, dim: int = DIMENSAO_EMBEDDING, tentativas: int = 5, espera_s: float = 2.0):
+    def __init__(
+        self,
+        client,
+        modelo: str,
+        dim: int = DIMENSAO_EMBEDDING,
+        tentativas: int = 12,
+        espera_s: float = 2.0,
+        max_chars: int = 40_000,  # ~10 mil tokens por lote (cota gratuita: 30 mil tokens/min)
+        dormir=time.sleep,
+    ):
         self._client, self._modelo, self.dim = client, modelo, dim
-        self._tentativas, self._espera_s = tentativas, espera_s
+        self._tentativas, self._espera_s, self._max_chars, self._dormir = tentativas, espera_s, max_chars, dormir
 
     def _chamar(self, textos: list[str], task_type: str) -> list[list[float]]:
         from google.genai import types
@@ -45,13 +61,27 @@ class GeminiEmbedder:
                 temporario = codigo == 429 or (isinstance(codigo, int) and codigo >= 500)
                 if not temporario or n == self._tentativas - 1:
                     raise
-                time.sleep(self._espera_s * 2**n)
+                m = _RETRY_DELAY.search(str(e))
+                espera = float(m.group(1)) + 1 if m else min(60.0, self._espera_s * 2**n)
+                self._dormir(espera)
         raise RuntimeError("inalcançável")
+
+    def _lotes(self, textos: list[str]):
+        lote: list[str] = []
+        tamanho = 0
+        for t in textos:
+            if lote and (len(lote) >= self.LOTE or tamanho + len(t) > self._max_chars):
+                yield lote
+                lote, tamanho = [], 0
+            lote.append(t)
+            tamanho += len(t)
+        if lote:
+            yield lote
 
     def embed_documentos(self, textos: list[str]) -> list[list[float]]:
         vetores: list[list[float]] = []
-        for i in range(0, len(textos), self.LOTE):
-            vetores.extend(self._chamar(textos[i : i + self.LOTE], "RETRIEVAL_DOCUMENT"))
+        for lote in self._lotes(textos):
+            vetores.extend(self._chamar(lote, "RETRIEVAL_DOCUMENT"))
         return vetores
 
     def embed_consulta(self, texto: str) -> list[float]:
