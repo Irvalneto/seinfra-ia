@@ -1,0 +1,131 @@
+"""CLI do acervo: seinfra-corpus montar | indexar | buscar | avaliar."""
+
+import os
+from datetime import date
+from pathlib import Path
+
+import typer
+import yaml
+
+from .busca.avaliacao import avaliar as _avaliar
+from .busca.hibrida import Filtros, buscar as _buscar
+from .busca.indexador import indexar_norma
+from .config import Settings
+from .corpus.fontes import novo_cliente_http
+from .corpus.manifesto import carregar_manifesto
+from .corpus.montar import montar_norma
+from .db.conn import aplicar_schema, connect
+
+app = typer.Typer(help="Acervo normativo da IA do Controle Interno da SEINFRA", no_args_is_help=True)
+
+CORPUS_PADRAO = Path(__file__).resolve().parents[2] / "corpus"
+OpcaoCorpus = typer.Option(CORPUS_PADRAO, "--corpus", help="Pasta do acervo (contém manifesto.yaml)")
+OpcaoIds = typer.Option(None, "--ids", help="Ids separados por vírgula (padrão: todos)")
+
+
+def _gemini_client(s: Settings):
+    from google import genai
+
+    if not s.gemini_api_key:
+        raise typer.BadParameter("GEMINI_API_KEY não definida")
+    return genai.Client(api_key=s.gemini_api_key)
+
+
+def _embedder(s: Settings):
+    from .busca.embeddings import FakeEmbedder, GeminiEmbedder
+
+    if os.environ.get("SEINFRA_FAKE_EMBEDDER") == "1":
+        return FakeEmbedder()
+    return GeminiEmbedder(_gemini_client(s), s.embed_model, s.embed_dim)
+
+
+def _conexao(s: Settings):
+    conn = connect(s.database_url)
+    aplicar_schema(conn)
+    return conn
+
+
+def _entradas(corpus: Path, ids: str | None):
+    entradas = carregar_manifesto(corpus / "manifesto.yaml")
+    if ids:
+        pedidos = {i.strip() for i in ids.split(",")}
+        desconhecidos = pedidos - {e.id for e in entradas}
+        if desconhecidos:
+            raise typer.BadParameter(f"Ids fora do manifesto: {', '.join(sorted(desconhecidos))}")
+        entradas = [e for e in entradas if e.id in pedidos]
+    return entradas
+
+
+@app.command()
+def montar(
+    corpus: Path = OpcaoCorpus,
+    ids: str | None = OpcaoIds,
+    ocr: bool = typer.Option(False, "--ocr", help="Usar o Gemini para OCR de páginas sem texto"),
+    leis_repo: Path | None = typer.Option(None, "--leis-repo", help="Clone do repositório ctresb/leis"),
+):
+    """Baixa/copia, converte para Markdown e gera o relatório de cada norma."""
+    s = Settings()
+    motor_ocr = None
+    if ocr:
+        from .ocr import GeminiOcr
+
+        motor_ocr = GeminiOcr(_gemini_client(s), s.ocr_model)
+    falhou = False
+    with novo_cliente_http() as http:
+        for e in _entradas(corpus, ids):
+            try:
+                r = montar_norma(e, corpus, leis_repo, http, motor_ocr, date.today())
+            except Exception as erro:  # noqa: BLE001 — segue para as demais normas
+                typer.echo(f"{e.id:28} ERRO: {erro}")
+                falhou = True
+                continue
+            lac = ", ".join(map(str, r.lacunas[:10])) + ("…" if len(r.lacunas) > 10 else "")
+            sem = ", ".join(map(str, r.paginas_sem_texto)) or "-"
+            typer.echo(f"{e.id:28} artigos={r.n_artigos:<4} lacunas=[{lac}] sem_texto=[{sem}] {'; '.join(r.alertas)}")
+            if "Nenhum artigo detectado" in r.alertas:
+                falhou = True
+    raise typer.Exit(1 if falhou else 0)
+
+
+@app.command()
+def indexar(corpus: Path = OpcaoCorpus, ids: str | None = OpcaoIds):
+    """Divide cada norma por dispositivo e grava no banco com embeddings."""
+    s = Settings()
+    conn, emb = _conexao(s), _embedder(s)
+    falhou = False
+    for e in _entradas(corpus, ids):
+        try:
+            n = indexar_norma(conn, emb, corpus / e.destino)
+            typer.echo(f"{e.id:28} {n} dispositivos")
+        except Exception as erro:  # noqa: BLE001
+            conn.rollback()
+            typer.echo(f"{e.id:28} ERRO: {erro}")
+            falhou = True
+    raise typer.Exit(1 if falhou else 0)
+
+
+@app.command()
+def buscar(
+    consulta: str,
+    k: int = typer.Option(8, "-k"),
+    orgao: str | None = typer.Option(None, "--orgao", help="União, Pará, TCM-PA ou Belém"),
+):
+    """Busca no acervo e mostra os dispositivos encontrados."""
+    s = Settings()
+    conn = _conexao(s)
+    filtros = Filtros(orgaos=[orgao]) if orgao else None
+    for r in _buscar(conn, _embedder(s), consulta, filtros, k=k):
+        aviso = "" if r.situacao == "vigente" else f" [{r.situacao.upper()}]"
+        typer.echo(f"- {r.rotulo} — {r.norma_id}{aviso} ({r.origem}, {r.score:.3f})")
+        typer.echo("  " + " ".join(r.texto.split())[:300])
+
+
+@app.command()
+def avaliar(corpus: Path = OpcaoCorpus, k: int = typer.Option(8, "--k")):
+    """Mede recall@k da busca com as perguntas-gabarito."""
+    s = Settings()
+    perguntas = yaml.safe_load((corpus / "perguntas-gabarito.yaml").read_text(encoding="utf-8")) or []
+    rec, falhas = _avaliar(_conexao(s), _embedder(s), perguntas, k)
+    typer.echo(f"recall@{k} = {rec:.2f} ({len(perguntas) - len(falhas)}/{len(perguntas)})")
+    for f in falhas:
+        typer.echo(f"  FALHOU: {f}")

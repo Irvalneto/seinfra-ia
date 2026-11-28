@@ -1,0 +1,23 @@
+# Perguntas-gabarito para medir a busca (seinfra-corpus avaliar).
+# Cada pergunta acerta se ALGUM dos esperados aparecer entre os k primeiros resultados.
+# artigo: null = qualquer dispositivo da norma serve.
+- pergunta: Qual o limite de acréscimo em contrato de obra por aditivo?
+  esperado: [{norma: lei-14133-2021, artigo: "125"}]
+- pergunta: Obras e serviços de engenharia devem ser enviados ao TCM-PA por qual sistema?
+  esperado: [{norma: in-22-2021-tcmpa, artigo: null}, {norma: ra-40-2017-tcmpa, artigo: null}]
+- pergunta: Quais as competências da unidade de controle interno municipal segundo o TCM-PA?
+  esperado: [{norma: in-05-2025-tcmpa, artigo: null}]
+- pergunta: É obrigatória a ART na execução de obra?
+  esperado: [{norma: lei-6496-1977, artigo: "1"}]
+- pergunta: Quais as finalidades do sistema de controle interno na Constituição?
+  esperado: [{norma: cf-1988, artigo: "74"}]
+- pergunta: O que é o regime de execução empreitada por preço unitário?
+  esperado: [{norma: lei-14133-2021, artigo: "6"}]
+- pergunta: Como deve ser feita a liquidação da despesa?
+  esperado: [{norma: lei-4320-1964, artigo: "63"}]
+- pergunta: Pode-se contrair despesa nos dois últimos quadrimestres do mandato sem disponibilidade de caixa?
+  esperado: [{norma: lcp-101-2000, artigo: "42"}]
+- pergunta: Como se elabora o orçamento de referência de obras com recursos federais?
+  esperado: [{norma: dec-7983-2013, artigo: null}]
+- pergunta: Quais documentos mínimos devem ser inseridos no Mural de Licitações?
+  esperado: [{norma: in-22-2021-tcmpa, artigo: null}]
