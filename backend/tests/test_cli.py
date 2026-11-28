@@ -62,3 +62,32 @@ def test_cli_avaliar(db_mini, monkeypatch, tmp_path):
     r = runner.invoke(app, ["avaliar", "--corpus", str(tmp_path)])
     assert r.exit_code == 0, r.output
     assert "recall@8 = 1.00" in r.output
+
+
+def test_cli_indexar_para_na_cota_diaria_e_pendentes_conta_o_que_falta(tmp_path, db, monkeypatch):
+    import seinfra.cli as cli
+    from seinfra.busca.embeddings import CotaDiariaEsgotada, FakeEmbedder
+
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    _manifesto(tmp_path, "Art. 1º Fica instituído o Sistema de Controle Interno.\n\nArt. 2º Compete à AGM.")
+    assert runner.invoke(app, ["montar", "--corpus", str(tmp_path)]).exit_code == 0
+
+    class SemCota(FakeEmbedder):
+        modelo = "gemini-embedding-001"
+
+        def embed_documentos(self, textos):
+            raise CotaDiariaEsgotada("acabou")
+
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: SemCota())
+    r = runner.invoke(app, ["indexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 2 and "Cota diária" in r.output
+    r = runner.invoke(app, ["pendentes", "--corpus", str(tmp_path)])
+    assert r.exit_code == 0 and "Textos sem embedding: 2" in r.output
+
+    class ComCota(FakeEmbedder):
+        modelo = "gemini-embedding-001"
+
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: ComCota())
+    assert runner.invoke(app, ["indexar", "--corpus", str(tmp_path)]).exit_code == 0
+    assert "Textos sem embedding: 0" in runner.invoke(app, ["pendentes", "--corpus", str(tmp_path)]).output
+    assert list((tmp_path / "_embeddings" / "gemini-embedding-001").rglob("*.f16"))

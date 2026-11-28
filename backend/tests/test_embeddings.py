@@ -98,3 +98,57 @@ def test_gemini_embedder_limita_espera_a_um_minuto():
 
     GeminiEmbedder(Cliente(), "gemini-embedding-001", 768, dormir=esperas.append).embed_documentos(["a"])
     assert esperas == [65]
+
+
+def test_cota_diaria_esgotada_falha_na_hora():
+    from seinfra.busca.embeddings import CotaDiariaEsgotada
+
+    esperas = []
+
+    class ErroDiario(Exception):
+        code = 429
+
+        def __str__(self):
+            return ("429 RESOURCE_EXHAUSTED {'quotaId': 'EmbedContentRequestsPerDayPerProjectPerModel-FreeTier', "
+                    "'retryDelay': '56103s'}")
+
+    class Cliente(ClienteFalso):
+        def embed_content(self, model, contents, config):
+            raise ErroDiario()
+
+    with pytest.raises(CotaDiariaEsgotada):
+        GeminiEmbedder(Cliente(), "gemini-embedding-001", 768, dormir=esperas.append).embed_documentos(["a"])
+    assert esperas == []
+
+
+def test_cache_em_disco_evita_chamadas_repetidas(tmp_path):
+    from seinfra.busca.embeddings import CacheEmbedder
+
+    interno = FakeEmbedder()
+    chamadas = []
+    original = interno.embed_documentos
+    interno.embed_documentos = lambda textos: (chamadas.append(list(textos)), original(textos))[1]
+    c = CacheEmbedder(interno, tmp_path / "cache")
+    v1 = c.embed_documentos(["art. 1", "art. 2"])
+    v2 = CacheEmbedder(interno, tmp_path / "cache").embed_documentos(["art. 2", "art. 3", "art. 1"])
+    assert chamadas == [["art. 1", "art. 2"], ["art. 3"]]
+    assert v2[0] == pytest.approx(v1[1], abs=1e-3) and v2[2] == pytest.approx(v1[0], abs=1e-3)
+
+
+def test_cache_guarda_lotes_ja_obtidos_quando_a_cota_acaba(tmp_path):
+    from seinfra.busca.embeddings import CacheEmbedder, CotaDiariaEsgotada
+
+    class MeioCaminho(FakeEmbedder):
+        LOTE = 2
+        n = 0
+
+        def embed_documentos(self, textos):
+            self.n += 1
+            if self.n > 1:
+                raise CotaDiariaEsgotada("acabou")
+            return super().embed_documentos(textos)
+
+    c = CacheEmbedder(MeioCaminho(), tmp_path / "cache", lote=2)
+    with pytest.raises(CotaDiariaEsgotada):
+        c.embed_documentos(["a", "b", "c", "d"])
+    assert c.pendentes(["a", "b", "c", "d"]) == ["c", "d"]

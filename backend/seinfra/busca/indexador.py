@@ -14,7 +14,8 @@ class NormaVaziaError(Exception):
     pass
 
 
-def indexar_norma(conn: psycopg.Connection, embedder: Embedder, md_path: Path) -> int:
+def preparar_norma(md_path: Path):
+    """Lê a norma, divide por dispositivo, aplica notas de vigência e monta o texto de cada embedding."""
     norma, corpo = ler_norma_md(md_path)
     dispositivos = dividir(norma.id, corpo, nomes_blocos=norma.nomes_blocos, alteradora=norma.alteradora)
     tem_artigo = any(d.artigo for d in dispositivos)
@@ -31,6 +32,11 @@ def indexar_norma(conn: psycopg.Connection, embedder: Embedder, md_path: Path) -
             d.texto = f"{d.texto}\n\n[Nota de vigência: {norma.notas_dispositivos[d.artigo]}]"
 
     textos = [f"{norma.titulo} — {d.rotulo}\n{' > '.join(d.hierarquia)}\n{d.texto}" for d in dispositivos]
+    return norma, dispositivos, textos
+
+
+def indexar_norma(conn: psycopg.Connection, embedder: Embedder, md_path: Path) -> int:
+    norma, dispositivos, textos = preparar_norma(md_path)
     vetores = embedder.embed_documentos(textos)
 
     with conn.transaction():

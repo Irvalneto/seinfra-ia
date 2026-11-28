@@ -1,6 +1,7 @@
 """Embeddings para a busca semântica: Gemini em produção, falso e determinístico nos testes."""
 
 import hashlib
+from pathlib import Path
 import math
 import re
 import time
@@ -23,6 +24,10 @@ class Embedder(Protocol):
 def _normalizar(v: list[float]) -> list[float]:
     n = math.sqrt(sum(x * x for x in v))
     return [x / n for x in v] if n else v
+
+
+class CotaDiariaEsgotada(Exception):
+    """A cota diária da API acabou: não adianta esperar minutos, só no dia seguinte."""
 
 
 _RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
@@ -58,6 +63,8 @@ class GeminiEmbedder:
                 return [_normalizar(list(e.values)) for e in resp.embeddings]
             except Exception as e:  # noqa: BLE001 — erros da API Gemini trazem .code
                 codigo = getattr(e, "code", None)
+                if codigo == 429 and "PerDay" in str(e):
+                    raise CotaDiariaEsgotada(str(e)[:300]) from e
                 temporario = codigo == 429 or (isinstance(codigo, int) and codigo >= 500)
                 if not temporario or n == self._tentativas - 1:
                     raise
@@ -110,3 +117,53 @@ class FakeEmbedder:
 
     def embed_consulta(self, texto: str) -> list[float]:
         return self._vetor(texto)
+
+
+class CacheEmbedder:
+    """Guarda em disco o embedding de cada texto (sha256 → float16), salvando lote a lote.
+
+    Permite indexar o acervo em várias rodadas (cota diária) sem repetir chamadas:
+    o que já foi calculado vem do disco; só o que falta vai para o embedder interno."""
+
+    def __init__(self, interno: Embedder, pasta: Path, lote: int = 50):
+        self._interno, self._pasta, self._lote = interno, Path(pasta), lote
+        self.dim = interno.dim
+
+    def _arquivo(self, texto: str) -> Path:
+        h = hashlib.sha256(texto.encode("utf-8")).hexdigest()
+        return self._pasta / h[:2] / f"{h}.f16"
+
+    def _ler(self, texto: str) -> list[float] | None:
+        import numpy as np
+
+        arq = self._arquivo(texto)
+        if not arq.exists():
+            return None
+        return np.frombuffer(arq.read_bytes(), dtype=np.float16).astype(np.float32).tolist()
+
+    def _gravar(self, texto: str, vetor: list[float]) -> None:
+        import numpy as np
+
+        arq = self._arquivo(texto)
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_bytes(np.asarray(vetor, dtype=np.float16).tobytes())
+
+    def pendentes(self, textos: list[str]) -> list[str]:
+        vistos: set[str] = set()
+        faltam = []
+        for t in textos:
+            if t not in vistos and not self._arquivo(t).exists():
+                faltam.append(t)
+            vistos.add(t)
+        return faltam
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]:
+        faltam = self.pendentes(textos)
+        for i in range(0, len(faltam), self._lote):
+            lote = faltam[i : i + self._lote]
+            for t, v in zip(lote, self._interno.embed_documentos(lote)):
+                self._gravar(t, v)  # grava a cada lote: nada se perde se a cota acabar no meio
+        return [self._ler(t) for t in textos]
+
+    def embed_consulta(self, texto: str) -> list[float]:
+        return self._interno.embed_consulta(texto)

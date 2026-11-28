@@ -31,12 +31,26 @@ def _gemini_client(s: Settings):
     return genai.Client(api_key=s.gemini_api_key)
 
 
-def _embedder(s: Settings):
+def _embedder_base(s: Settings):
     from .busca.embeddings import FakeEmbedder, GeminiEmbedder
 
     if os.environ.get("SEINFRA_FAKE_EMBEDDER") == "1":
         return FakeEmbedder()
-    return GeminiEmbedder(_gemini_client(s), s.embed_model, s.embed_dim)
+    g = GeminiEmbedder(_gemini_client(s), s.embed_model, s.embed_dim)
+    g.modelo = s.embed_model
+    return g
+
+
+def _embedder(s: Settings):
+    return _embedder_base(s)
+
+
+def _embedder_com_cache(s: Settings, corpus: Path):
+    """Embedder com cache em disco (corpus/_embeddings/<modelo>), para indexar em várias rodadas."""
+    from .busca.embeddings import CacheEmbedder
+
+    base = _embedder_base(s)
+    return CacheEmbedder(base, corpus / "_embeddings" / getattr(base, "modelo", "fake"))
 
 
 def _conexao(s: Settings):
@@ -90,18 +104,40 @@ def montar(
 @app.command()
 def indexar(corpus: Path = OpcaoCorpus, ids: str | None = OpcaoIds):
     """Divide cada norma por dispositivo e grava no banco com embeddings."""
+    from .busca.embeddings import CotaDiariaEsgotada
+
     s = Settings()
-    conn, emb = _conexao(s), _embedder(s)
+    conn, emb = _conexao(s), _embedder_com_cache(s, corpus)
     falhou = False
-    for e in _entradas(corpus, ids):
+    entradas = _entradas(corpus, ids)
+    for e in entradas:
         try:
             n = indexar_norma(conn, emb, corpus / e.destino)
             typer.echo(f"{e.id:28} {n} dispositivos")
+        except CotaDiariaEsgotada:
+            conn.rollback()
+            typer.echo(f"{e.id:28} Cota diária do Gemini esgotada: o que já foi calculado está salvo; rode de novo amanhã.")
+            typer.echo(f"Textos sem embedding: {_contar_pendentes(emb, corpus, entradas)}")
+            raise typer.Exit(2)
         except Exception as erro:  # noqa: BLE001
             conn.rollback()
             typer.echo(f"{e.id:28} ERRO: {erro}")
             falhou = True
+    typer.echo(f"Textos sem embedding: {_contar_pendentes(emb, corpus, entradas)}")
     raise typer.Exit(1 if falhou else 0)
+
+
+def _contar_pendentes(emb, corpus: Path, entradas) -> int:
+    from .busca.indexador import preparar_norma
+
+    return sum(len(emb.pendentes(preparar_norma(corpus / e.destino)[2])) for e in entradas)
+
+
+@app.command()
+def pendentes(corpus: Path = OpcaoCorpus, ids: str | None = OpcaoIds):
+    """Quantos textos do acervo ainda não têm embedding no cache (0 = acervo completo)."""
+    emb = _embedder_com_cache(Settings(), corpus)
+    typer.echo(f"Textos sem embedding: {_contar_pendentes(emb, corpus, _entradas(corpus, ids))}")
 
 
 @app.command()
