@@ -152,8 +152,15 @@ class Processador:
             pendentes = [r["numero"] for r in conn.execute(
                 "SELECT numero FROM paginas_documento WHERE documento_id = %s AND origem = 'pendente_ocr' ORDER BY numero",
                 (documento_id,))]
-            for numero in pendentes:
-                pagina = next(extrair_paginas(conteudo, doc["tipo"], ocr, inicio=numero), None)
-                if pagina is not None and pagina.numero == numero:
-                    gravar_paginas(conn, documento_id, [pagina], self._embedder)
+            try:
+                for numero in pendentes:
+                    pagina = next(extrair_paginas(conteudo, doc["tipo"], ocr, inicio=numero), None)
+                    if pagina is not None and pagina.numero == numero:
+                        gravar_paginas(conn, documento_id, [pagina], self._embedder)
+            except Exception:  # noqa: BLE001 — não deixa o documento preso em "processando"
+                conn.rollback()
+                logger.exception("falha ao reprocessar o documento %s", documento_id)
+                self._status(conn, documento_id, "parcial",
+                             "Falha ao reprocessar as páginas pendentes. Use reprocessar para tentar de novo.")
+                return
             self._finalizar(conn, doc)

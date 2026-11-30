@@ -153,3 +153,18 @@ def test_reprocessar_documento_interrompido_continua_de_onde_parou(db, ambiente,
     p.reprocessar_pendentes(did)
     d = _doc(db, did)
     assert d["status"] == "pronto" and d["paginas_processadas"] == 25
+
+
+def test_reprocessar_pendentes_com_falha_nao_fica_preso_em_processando(db, ambiente, monkeypatch):  # revisão final #3
+    did, p = ambiente(pdf_escaneado(["A", "B"]), 2, ocr=None)
+    p.processar(did)
+    assert _doc(db, did)["status"] == "parcial"
+
+    def quebra(*a, **k):
+        raise RuntimeError("falha no banco")
+
+    monkeypatch.setattr(proc, "gravar_paginas", quebra)
+    p._ocr_factory = lambda: OcrFalso()
+    p.reprocessar_pendentes(did)
+    d = _doc(db, did)
+    assert d["status"] == "parcial" and "reprocessar" in d["erro"]

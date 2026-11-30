@@ -80,3 +80,16 @@ def test_sumario_indisponivel(ctx_doc, db_mini):
     db_mini.commit()
     assert executar_ferramenta("sumario_do_processo", {"documento_id": did}, ctx) == {
         "erro": "Sumário indisponível; use buscar_no_processo."}
+
+
+def test_ler_paginas_devolve_pagina_densa_inteira(db_mini):  # revisão final #5
+    _, did, _ = criar_documento(db_mini, paginas_total=10, status="pronto")
+    densa = "Publicação do Diário Oficial em três colunas. " * 200  # ~9.400 caracteres
+    gravar_paginas(db_mini, did, [Pagina(i, f"{i} {densa}", "texto") for i in range(1, 11)], None)
+    ctx = ContextoFerramentas(db_mini, FakeEmbedder(), carregar_harness(HARNESS_PADRAO),
+                              documentos_conversa=[_doc_info(did, total=10, feitas=10)])
+    [p] = executar_ferramenta("ler_paginas", {"documento_id": did, "inicio": 7, "fim": 7}, ctx)["paginas"]
+    assert p["texto"] == f"7 {densa}".strip() or p["texto"] == f"7 {densa}"
+    dez = executar_ferramenta("ler_paginas", {"documento_id": did, "inicio": 1, "fim": 10}, ctx)["paginas"]
+    assert all("ler_paginas só desta página" in p["texto"] for p in dez)
+    assert sum(len(p["texto"]) for p in dez) <= 45_000

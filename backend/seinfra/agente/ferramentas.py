@@ -149,7 +149,9 @@ def _gerar_documento(args: dict, ctx: ContextoFerramentas) -> dict:
     return {"ok": True, "aviso": "O documento será gerado ao final da resposta."}
 
 
-LIMITE_PAGINA = 3000
+LIMITE_PAGINA = 3000  # por página nos resultados de busca
+LIMITE_LEITURA = 40_000  # por chamada de ler_paginas, dividido entre as páginas pedidas
+MARCA_CORTE = "… [página cortada: use ler_paginas só desta página para ler o resto]"
 
 DECLARACOES_PROCESSO: list[dict] = [
     {
@@ -209,13 +211,14 @@ def _com_aviso_de_andamento(doc: dict, resposta: dict) -> dict:
     return resposta
 
 
-def _paginas(ctx: ContextoFerramentas, trechos) -> list[dict]:
+def _paginas(ctx: ContextoFerramentas, trechos, limite: int = LIMITE_PAGINA) -> list[dict]:
     itens = []
     for t in trechos:
         ctx.paginas_lidas.add((t.documento_id, t.numero))
-        texto = t.texto if len(t.texto) <= LIMITE_PAGINA else t.texto[:LIMITE_PAGINA] + "… [página cortada]"
-        itens.append({"documento_id": t.documento_id, "pagina": t.numero, "origem": t.origem,
-                      "texto": texto or "[página sem texto: aguardando OCR]" if t.origem == "pendente_ocr" else texto})
+        texto = t.texto if len(t.texto) <= limite else t.texto[:limite] + MARCA_CORTE
+        if t.origem == "pendente_ocr":
+            texto = texto or "[página sem texto: aguardando OCR]"
+        itens.append({"documento_id": t.documento_id, "pagina": t.numero, "origem": t.origem, "texto": texto})
     return itens
 
 
@@ -257,7 +260,8 @@ def _ler_paginas(args: dict, ctx: ContextoFerramentas) -> dict:
     trechos = ler_paginas(ctx.conn, doc["id"], inicio, fim)
     if not trechos:
         return {"erro": f"Páginas {inicio}–{fim} não encontradas (o documento tem {doc['paginas_total']} páginas)."}
-    return _com_aviso_de_andamento(doc, {"paginas": _paginas(ctx, trechos)})
+    limite = max(LIMITE_PAGINA, LIMITE_LEITURA // len(trechos))
+    return _com_aviso_de_andamento(doc, {"paginas": _paginas(ctx, trechos, limite)})
 
 
 _EXECUTORES = {

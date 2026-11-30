@@ -113,3 +113,11 @@ def apagar_documento_enviado(conn: psycopg.Connection, usuario_id: int, document
                          (documento_id, usuario_id)).fetchone()
     conn.commit()
     return dict(linha) if linha else None
+
+
+def apagar_documentos_da_conversa(conn: psycopg.Connection, usuario_id: int, conversa_id: int) -> list[dict]:
+    """Apaga os processos enviados numa conversa (com páginas e índice, em cascata); devolve id e tipo dos arquivos."""
+    linhas = conn.execute("DELETE FROM documentos_enviados WHERE usuario_id = %s AND conversa_id = %s RETURNING id, tipo",
+                          (usuario_id, conversa_id)).fetchall()
+    conn.commit()
+    return [dict(l) for l in linhas]

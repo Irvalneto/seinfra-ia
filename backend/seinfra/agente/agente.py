@@ -13,13 +13,32 @@ from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
 # "fls. 23", "fl. 7", "folhas 10 a 12", "pág. 4", "páginas 3-5", "p. 9"
-_RE_FOLHAS = re.compile(r"\b(?:fls?\.|folhas?|p[áa]gs?\.|p[áa]ginas?|p\.)\s*(\d+)(?:\s*(?:-|–|a|à|até)\s*(\d+))?",
+_SEP_FOLHAS = r"(?:,|\be\b|/|-|–|\ba\b|\bà\b|\baté\b)"
+_RE_FOLHAS = re.compile(rf"\b(?:fls?\.?|folhas?|p[áa]gs?\.?|p[áa]ginas?|p\.)\s*(\d+(?:\s*{_SEP_FOLHAS}\s*\d+)*)",
                         re.IGNORECASE)
+_RE_TOKEN_FOLHAS = re.compile(r"\d+|/|-|–|\ba\b|\bà\b|\baté\b", re.IGNORECASE)
 MAX_INTERVALO_FOLHAS = 50
 AVISO_HISTORICO_CORTADO = "Parte do histórico da conversa não foi enviada ao modelo por tamanho."
 ERRO_RESPOSTA_VAZIA = "O Gemini não devolveu resposta. Tente reformular a pergunta."
 _NOME_TIPO = {"lei": "Lei", "lc": "Lei Complementar", "decreto": "Decreto", "decreto-lei": "Decreto-Lei",
               "in": "IN", "resolucao": "Resolução", "ra": "Resolução Administrativa", "ato": "Ato", "cf": "CF"}
+
+
+def _intervalos_de_folhas(sequencia: str) -> list[tuple[int, int]]:
+    """'3, 7 e 8' → [(3,3),(7,7),(8,8)]; '45/52', '10 a 12', '10-12' → intervalo (notação usual de folhas)."""
+    intervalos: list[tuple[int, int]] = []
+    em_intervalo = False
+    for tok in _RE_TOKEN_FOLHAS.findall(sequencia):
+        if not tok.isdigit():
+            em_intervalo = True
+            continue
+        n = int(tok)
+        if em_intervalo and intervalos and n >= intervalos[-1][0]:
+            intervalos[-1] = (intervalos[-1][0], n)
+        else:
+            intervalos.append((n, n))
+        em_intervalo = False
+    return intervalos
 
 
 @dataclass
@@ -143,15 +162,17 @@ class Agente:
         """Toda folha citada precisa ter sido lida por buscar_no_processo/ler_paginas nesta resposta."""
         citacoes, avisos = [], []
         for m in _RE_FOLHAS.finditer(texto):
-            ini = int(m.group(1))
-            fim = int(m.group(2)) if m.group(2) else ini
-            if fim < ini or fim - ini > MAX_INTERVALO_FOLHAS:
-                fim = ini
-            for n in range(ini, fim + 1):
-                doc = next((d for d in ctx.documentos_conversa if (d["id"], n) in ctx.paginas_lidas), None)
-                if doc is None:
-                    avisos.append(f"Página {n} do processo citada sem ter sido lida. Confira antes de usar.")
-                else:
+            for ini, fim in _intervalos_de_folhas(m.group(1)):
+                lidas = {n: next((d for d in ctx.documentos_conversa if (d["id"], n) in ctx.paginas_lidas), None)
+                         for n in range(ini, min(fim, ini + MAX_INTERVALO_FOLHAS) + 1)}
+                if fim - ini > MAX_INTERVALO_FOLHAS:
+                    avisos.append(f"Páginas {ini} a {fim} do processo citadas sem terem sido lidas por inteiro. "
+                                  "Confira antes de usar.")
+                for n, doc in lidas.items():
+                    if doc is None:
+                        if fim - ini <= MAX_INTERVALO_FOLHAS:
+                            avisos.append(f"Página {n} do processo citada sem ter sido lida. Confira antes de usar.")
+                        continue
                     item = {"documento_id": doc["id"], "nome": doc["nome_original"], "pagina": n}
                     if item not in citacoes:
                         citacoes.append(item)

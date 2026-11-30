@@ -1,5 +1,6 @@
 """OCR de páginas escaneadas: Gemini (padrão) e Tesseract local (reserva quando a cota do Gemini acaba)."""
 
+import logging
 import shutil
 import subprocess
 from typing import Protocol
@@ -9,6 +10,9 @@ PROMPT_OCR = (
     "Preserve a numeração de artigos (\"Art.\"), parágrafos, incisos e alíneas, cada um em sua própria linha. "
     "Tabelas devem ser transcritas em Markdown. Não acrescente comentários, resumos nem texto que não esteja na imagem."
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class CotaOcrEsgotada(Exception):
@@ -61,23 +65,46 @@ class TesseractOcr:
 
 
 class OcrComReserva:
-    """Usa o principal até a primeira cota esgotada; depois, só o reserva."""
+    """Usa o principal até a primeira cota esgotada; depois, só o reserva.
+
+    Qualquer outra falha do principal (503, 400, timeout, resposta vazia/bloqueada) passa ao reserva só naquela página.
+    """
 
     def __init__(self, principal: Ocr, reserva: Ocr | None):
         self._principal, self._reserva = principal, reserva
         self._usar_reserva = False
+        self._esgotado = False
         self.ultimo_motor = principal.ultimo_motor
+
+    def _do_principal(self, png: bytes) -> str | None:
+        """Texto do principal, ou None se a página deve ir ao reserva."""
+        if self._esgotado:
+            raise CotaOcrEsgotada("cota do OCR esgotada")
+        try:
+            texto = self._principal.texto_da_pagina(png)
+        except CotaOcrEsgotada:
+            if self._reserva is None:
+                self._esgotado = True  # não gasta mais chamadas que vão dar 429
+                raise
+            self._usar_reserva = True
+            return None
+        except Exception as e:  # noqa: BLE001
+            if self._reserva is None:
+                raise
+            logger.warning("OCR principal falhou (%s); usando o reserva nesta página", e.__class__.__name__)
+            return None
+        if texto.strip():
+            return texto
+        if self._reserva is None:
+            raise RuntimeError("O OCR devolveu texto vazio.")
+        return None
 
     def texto_da_pagina(self, png: bytes) -> str:
         if not self._usar_reserva:
-            try:
-                texto = self._principal.texto_da_pagina(png)
+            texto = self._do_principal(png)
+            if texto is not None:
                 self.ultimo_motor = self._principal.ultimo_motor
                 return texto
-            except CotaOcrEsgotada:
-                if self._reserva is None:
-                    raise
-                self._usar_reserva = True
         texto = self._reserva.texto_da_pagina(png)
         self.ultimo_motor = self._reserva.ultimo_motor
         return texto

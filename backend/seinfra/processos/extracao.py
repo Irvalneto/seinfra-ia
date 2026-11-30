@@ -1,6 +1,7 @@
 """Validação de arquivos enviados e extração do texto página a página (PDF) ou por trechos (DOCX)."""
 
 import io
+import logging
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -15,6 +16,10 @@ MAX_CHARS_SOBRE_IMAGEM = 300
 FRACAO_IMAGEM = 0.5
 TAMANHO_TRECHO = 3000
 DPI_OCR = 200
+MAX_LADO_OCR = 3000  # px: pranchas A0/A1 escaneadas não estouram o limite da requisição
+FRACAO_TEXTO_CARIMBO = 0.15  # texto digital ocupando pouco da página escaneada = carimbo/assinatura
+
+logger = logging.getLogger(__name__)
 
 
 class ArquivoInvalido(ValueError):
@@ -105,14 +110,27 @@ def _area_imagens(pagina) -> float:
     return area
 
 
+def _area_texto(pagina) -> float:
+    area = 0.0
+    for b in pagina.get_text("blocks"):
+        if b[6] == 0:  # bloco de texto
+            r = fitz.Rect(b[:4]) & pagina.rect
+            if not r.is_empty:
+                area += r.width * r.height
+    return area
+
+
 def pagina_precisa_ocr(pagina) -> bool:
-    """Escaneada: quase sem texto, ou imagem cobrindo metade da página com pouco texto (cabeçalho digital)."""
+    """Escaneada: quase sem texto; ou imagem cobrindo metade da página com pouco texto digital por cima
+    (cabeçalho, carimbo de assinatura eletrônica) — pouco em caracteres ou em área ocupada."""
     chars = len("".join(pagina.get_text().split()))
     area_pagina = pagina.rect.width * pagina.rect.height or 1
-    tem_imagem = _area_imagens(pagina) > 0
+    area_imagens = _area_imagens(pagina)
     if chars < MIN_CHARS:
-        return tem_imagem or bool(pagina.get_drawings())
-    return chars < MAX_CHARS_SOBRE_IMAGEM and _area_imagens(pagina) / area_pagina >= FRACAO_IMAGEM
+        return area_imagens > 0 or bool(pagina.get_drawings())
+    if area_imagens / area_pagina < FRACAO_IMAGEM:
+        return False
+    return chars < MAX_CHARS_SOBRE_IMAGEM or _area_texto(pagina) / area_pagina < FRACAO_TEXTO_CARIMBO
 
 
 def extrair_paginas(conteudo: bytes, tipo: str, ocr: Ocr | None, inicio: int = 1) -> Iterator[Pagina]:
@@ -131,9 +149,18 @@ def extrair_paginas(conteudo: bytes, tipo: str, ocr: Ocr | None, inicio: int = 1
         if ocr is None:
             yield Pagina(numero, "", "pendente_ocr")
             continue
+        maior_lado = max(pagina.rect.width, pagina.rect.height) or 1
+        dpi = max(36, min(DPI_OCR, int(MAX_LADO_OCR * 72 / maior_lado)))
         try:
-            texto = ocr.texto_da_pagina(pagina.get_pixmap(dpi=DPI_OCR).tobytes("png"))
+            texto = ocr.texto_da_pagina(pagina.get_pixmap(dpi=dpi).tobytes("png"))
         except CotaOcrEsgotada:
             yield Pagina(numero, "", "pendente_ocr")
             continue
+        except Exception as e:  # noqa: BLE001 — uma página ruim não para o processo; reprocessar tenta de novo
+            logger.warning("OCR da página %s falhou (%s); fica pendente", numero, e.__class__.__name__)
+            yield Pagina(numero, "", "pendente_ocr")
+            continue
+        digital = pagina.get_text("text", sort=True).strip()
+        if len("".join(digital.split())) >= MIN_CHARS:  # carimbo/cabeçalho digital sobre a imagem
+            texto = f"{texto}\n\n{digital}"
         yield Pagina(numero, texto, f"ocr_{ocr.ultimo_motor}")

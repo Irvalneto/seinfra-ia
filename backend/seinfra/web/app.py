@@ -174,9 +174,14 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
 
     @app.delete("/api/conversas/{conversa_id}", status_code=204)
     def apagar(conversa_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        conversa_do_usuario(conn, usuario, conversa_id)
+        apagados = repo.apagar_documentos_da_conversa(conn, usuario["id"], conversa_id)  # LGPD: anexos vão junto
+        for d in apagados:
+            (settings.uploads_dir / f"{d['id']}.{d['tipo']}").unlink(missing_ok=True)
         if not repo.apagar_conversa(conn, usuario["id"], conversa_id):
             raise HTTPException(404, "Conversa não encontrada.")
-        repo.registrar_auditoria(conn, usuario["id"], "conversa_apagada", detalhe={"conversa_id": conversa_id})
+        repo.registrar_auditoria(conn, usuario["id"], "conversa_apagada",
+                                 detalhe={"conversa_id": conversa_id, "documentos_apagados": [d["id"] for d in apagados]})
         return Response(status_code=204)
 
     @app.post("/api/conversas/{conversa_id}/mensagens")

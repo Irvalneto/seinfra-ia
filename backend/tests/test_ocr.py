@@ -63,3 +63,44 @@ def test_modelo_de_ocr_padrao_disponivel():
     from seinfra.config import Settings
 
     assert Settings().ocr_model == "gemini-3.5-flash-lite"
+
+
+class Quebrado:
+    ultimo_motor = "gemini"
+
+    def __init__(self, erro=None, texto=""):
+        self.erro, self.texto, self.n = erro, texto, 0
+
+    def texto_da_pagina(self, png):
+        self.n += 1
+        if self.erro:
+            raise self.erro
+        return self.texto
+
+
+def test_erro_qualquer_do_principal_usa_reserva_so_nessa_pagina():  # revisão final #2
+    principal = Quebrado(RuntimeError("503 / 400 / timeout"))
+    o = OcrComReserva(principal, Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1" and o.ultimo_motor == "tesseract"
+    principal.erro = None
+    principal.texto = "voltou"
+    assert o.texto_da_pagina(b"") == "voltou" and o.ultimo_motor == "gemini"
+
+
+def test_resposta_vazia_do_principal_vai_ao_reserva():  # revisão final #10
+    o = OcrComReserva(Quebrado(texto=""), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1"
+
+
+def test_resposta_vazia_sem_reserva_e_falha():
+    with pytest.raises(RuntimeError):
+        OcrComReserva(Quebrado(texto="  "), None).texto_da_pagina(b"")
+
+
+def test_sem_reserva_cota_esgotada_nao_chama_mais_o_principal():
+    principal = Quebrado(CotaOcrEsgotada("acabou"))
+    o = OcrComReserva(principal, None)
+    for _ in range(3):
+        with pytest.raises(CotaOcrEsgotada):
+            o.texto_da_pagina(b"")
+    assert principal.n == 1

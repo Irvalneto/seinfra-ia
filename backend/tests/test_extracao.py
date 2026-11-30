@@ -87,3 +87,47 @@ def test_pagina_em_branco_fica_vazia():
 def test_retomar_a_partir_da_pagina_3():
     paginas = list(extrair_paginas(pdf_com_textos([f"{i} " + LONGO for i in range(1, 6)]), "pdf", None, inicio=3))
     assert [p.numero for p in paginas] == [3, 4, 5] and paginas[0].texto.startswith("3 ")
+
+
+CARIMBO = ("Documento assinado eletronicamente por FULANO DE TAL, Fiscal do Contrato, em 10/03/2025, às 14:32, "
+           "conforme horário oficial de Brasília, com fundamento no art. 6º do Decreto nº 8.539, de 8 de outubro de 2015. "
+           "A autenticidade deste documento pode ser conferida no site informando o código verificador 0123456 "
+           "e o código CRC 89ABCDEF. Referência: Processo nº 2025.000123-4 SEI nº 0123456")
+
+
+def test_pagina_escaneada_com_carimbo_de_assinatura_vai_ao_ocr():  # revisão final #4
+    pdf = pdf_escaneado(["CONTRATO DE OBRA CLAUSULA PRIMEIRA DO OBJETO"], carimbo=CARIMBO)
+    pagina = fitz.open(stream=pdf, filetype="pdf")[0]
+    assert len("".join(pagina.get_text().split())) > 300
+    assert pagina_precisa_ocr(pagina)
+    [p] = list(extrair_paginas(pdf, "pdf", OcrFalso()))
+    assert p.origem.startswith("ocr_") and "TEXTO OCR" in p.texto and "código verificador" in p.texto
+
+
+def test_falha_de_ocr_numa_pagina_nao_para_o_documento():  # revisão final #2
+    class FalhaNaSegunda:
+        ultimo_motor, n = "gemini", 0
+
+        def texto_da_pagina(self, png):
+            self.n += 1
+            if self.n == 2:
+                raise RuntimeError("400 imagem grande demais")
+            return f"pag {self.n}"
+
+    origens = [p.origem for p in extrair_paginas(pdf_escaneado(["A", "B", "C"]), "pdf", FalhaNaSegunda())]
+    assert origens == ["ocr_gemini", "pendente_ocr", "ocr_gemini"]
+
+
+def test_prancha_grande_e_renderizada_com_tamanho_limitado():  # revisão final #2 (A0 escaneado)
+    tamanhos = []
+
+    class Mede:
+        ultimo_motor = "gemini"
+
+        def texto_da_pagina(self, png):
+            pix = fitz.Pixmap(png)
+            tamanhos.append(max(pix.width, pix.height))
+            return "prancha"
+
+    list(extrair_paginas(pdf_escaneado(["PRANCHA"], tamanho=(2384, 3370)), "pdf", Mede()))
+    assert tamanhos and tamanhos[0] <= 3000

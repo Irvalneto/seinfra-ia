@@ -138,3 +138,16 @@ def test_pergunta_com_documento_usa_ferramentas_do_processo(api, db_mini):
     assert ("ferramenta", {"nome": "ler_paginas", "args": {"documento_id": did, "inicio": 2, "fim": 2}, "tipo": "ferramenta"}) in ev
     fim = ev[-1][1]
     assert fim["completa"] and {"documento_id": did, "nome": "processo.pdf", "pagina": 2} in fim["citacoes"] and fim["avisos"] == []
+
+
+def test_apagar_conversa_apaga_os_documentos_dela(api, db_mini):  # revisão final #6 (LGPD)
+    cliente, _, pasta = api
+    c = cliente()
+    cid = c.post("/api/conversas", json={}).json()["id"]
+    did = _enviar(c, cid, pdf_com_textos([LONGO])).json()["id"]
+    gravar_paginas(db_mini, did, [Pagina(1, "texto", "texto")], None)
+    assert c.delete(f"/api/conversas/{cid}").status_code == 204
+    assert not (pasta / f"{did}.pdf").exists()
+    db_mini.rollback()
+    assert db_mini.execute("select count(*) n from documentos_enviados").fetchone()["n"] == 0
+    assert db_mini.execute("select count(*) n from paginas_documento").fetchone()["n"] == 0
