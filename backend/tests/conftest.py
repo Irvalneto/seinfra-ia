@@ -14,7 +14,7 @@ def db():
     aplicar_schema(conn)
     conn.execute(
         "TRUNCATE normas, dispositivos, usuarios, sessoes, tentativas_login, conversas, mensagens, "
-        "auditoria, documentos_gerados RESTART IDENTITY CASCADE"
+        "auditoria, documentos_gerados, documentos_enviados, paginas_documento RESTART IDENTITY CASCADE"
     )
     conn.commit()
     yield conn
