@@ -57,7 +57,8 @@ def _fabrica_padrao(settings: Settings) -> Callable:
 
     cliente = criar_cliente_gemini(settings)
     harness = carregar_harness(HARNESS_PADRAO)
-    llm, embedder = GeminiLLM(cliente), GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
+    llm = GeminiLLM(cliente, reserva=settings.modelo_reserva or None)
+    embedder = GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
     return lambda conn: Agente(llm, harness, conn, embedder, settings)
 
 

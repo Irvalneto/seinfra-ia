@@ -55,10 +55,11 @@ AVISO_TRUNCADA = "A resposta do Gemini foi truncada por tamanho; peça a continu
 
 
 class ErroModelo(Exception):
-    def __init__(self, mensagem_usuario: str, temporario: bool):
+    def __init__(self, mensagem_usuario: str, temporario: bool, sobrecarga: bool = False):
         super().__init__(mensagem_usuario)
         self.mensagem_usuario = mensagem_usuario
         self.temporario = temporario
+        self.sobrecarga = sobrecarga  # 5xx/timeout: outro modelo pode atender
 
 
 class ModeloLLM(Protocol):
@@ -98,7 +99,7 @@ def _traduzir_erro(e: Exception) -> ErroModelo:
         return ErroModelo("O limite de uso do Gemini foi atingido. Tente de novo em alguns minutos.", True)
     nome = e.__class__.__name__.lower()
     if (isinstance(codigo, int) and codigo >= 500) or "timeout" in nome or "connect" in nome:
-        return ErroModelo("O Gemini não respondeu. Tente de novo.", True)
+        return ErroModelo("O Gemini não respondeu. Tente de novo.", True, sobrecarga=True)
     return ErroModelo(f"Erro ao consultar o Gemini: {str(e)[:200]}", False)
 
 
@@ -106,11 +107,12 @@ ESPERAS_REPETICAO = (2, 5)  # segundos antes da 2ª e da 3ª tentativa em erro t
 
 
 class GeminiLLM:
-    def __init__(self, client, dormir=None):
+    def __init__(self, client, dormir=None, reserva: str | None = None):
         import time
 
         self._client = client
         self._dormir = dormir or time.sleep
+        self._reserva = reserva
 
     @staticmethod
     def _conteudos(turnos: list[Turno]) -> list:
@@ -149,8 +151,23 @@ class GeminiLLM:
             temperature=0.2,
         )
         conteudos = self._conteudos(turnos)
+        candidatos = [modelo] + ([self._reserva] if self._reserva and self._reserva != modelo else [])
+        for posicao, nome in enumerate(candidatos):
+            estado = {"emitiu": False}
+            try:
+                yield from self._gerar_com_repeticao(nome, conteudos, config, estado)
+            except ErroModelo as erro:
+                # modelo principal sobrecarregado e nada mostrado ainda: tenta o modelo reserva
+                if erro.sobrecarga and not estado["emitiu"] and posicao + 1 < len(candidatos):
+                    continue
+                raise
+            if posicao:
+                yield AvisoModelo(f"O modelo principal ({modelo}) está sobrecarregado; esta resposta usou o modelo reserva ({nome}).")
+            break
+        yield FimModelo()
+
+    def _gerar_com_repeticao(self, modelo: str, conteudos: list, config, estado: dict) -> Iterator[EventoModelo]:
         for tentativa in range(len(ESPERAS_REPETICAO) + 1):
-            emitiu = False
             try:
                 avisos: list[AvisoModelo] = []
                 for chunk in self._client.models.generate_content_stream(model=modelo, contents=conteudos, config=config):
@@ -161,24 +178,23 @@ class GeminiLLM:
                         for parte in (cand.content.parts if cand.content else None) or []:
                             fc = getattr(parte, "function_call", None)
                             if fc is not None:
-                                emitiu = True
+                                estado["emitiu"] = True
                                 yield PedidoFerramenta(ChamadaFerramenta(fc.name, dict(fc.args or {}), getattr(fc, "id", None), bruto=parte))
                             elif getattr(parte, "text", None) and not getattr(parte, "thought", None):
-                                emitiu = True
+                                estado["emitiu"] = True
                                 yield TextoParcial(parte.text)
                         aviso = _verificar_fim(_nome_motivo(getattr(cand, "finish_reason", None)))
                         if aviso:
                             avisos.append(aviso)
                 yield from avisos
-                break
+                return
             except Exception as e:  # noqa: BLE001 — erros da API/rede viram mensagem em português
                 erro = e if isinstance(e, ErroModelo) else _traduzir_erro(e)
                 # só repete se nada foi mostrado ao usuário; cota (429) não melhora em segundos
-                if erro.temporario and not emitiu and getattr(e, "code", None) != 429 and tentativa < len(ESPERAS_REPETICAO):
+                if erro.temporario and not estado["emitiu"] and getattr(e, "code", None) != 429 and tentativa < len(ESPERAS_REPETICAO):
                     self._dormir(ESPERAS_REPETICAO[tentativa])
                     continue
                 raise erro from e
-        yield FimModelo()
 
 
 class ModeloFalso:

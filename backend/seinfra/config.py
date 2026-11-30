@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     # (com faturamento: SEINFRA_GEMINI_PARECER_MODEL=gemini-pro-latest)
     chat_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_CHAT_MODEL")
     parecer_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_PARECER_MODEL")
+    # usado quando o modelo principal segue sobrecarregado (503) após as novas tentativas; "" desliga
+    modelo_reserva: str = Field("gemini-3.5-flash-lite", alias="SEINFRA_GEMINI_MODELO_RESERVA")
     gemini_timeout_s: int = Field(120, alias="SEINFRA_GEMINI_TIMEOUT_S")
     sessao_horas: int = Field(12, alias="SEINFRA_SESSAO_HORAS")
     cookie_seguro: bool = Field(True, alias="SEINFRA_COOKIE_SEGURO")

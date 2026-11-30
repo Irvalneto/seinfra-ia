@@ -156,3 +156,43 @@ def test_cliente_gemini_tem_timeout():  # revisão final I2
 
     cli = criar_cliente_gemini(Settings())
     assert cli._api_client._http_options.timeout == 120_000
+
+
+def test_modelo_reserva_assume_quando_o_principal_segue_sobrecarregado():
+    from seinfra.agente.llm import AvisoModelo
+
+    class SoReserva(ClienteFalso):
+        modelos = []
+
+        def generate_content_stream(self, model, contents, config):
+            self.modelos.append(model)
+            if model == "principal":
+                raise ErroApi(503)
+            yield from super().generate_content_stream(model, contents, config)
+
+    cli = SoReserva([_chunk(_parte("ok"))])
+    ev = list(GeminiLLM(cli, dormir=lambda s: None, reserva="reserva").gerar("s", [Turno("usuario", texto="x")], [], "principal"))
+    assert cli.modelos == ["principal"] * 3 + ["reserva"]
+    assert [e.texto for e in ev if isinstance(e, TextoParcial)] == ["ok"]
+    assert any(isinstance(e, AvisoModelo) and "reserva" in e.texto for e in ev)
+
+
+def test_sem_reserva_ou_erro_definitivo_nao_troca_de_modelo():
+    class Conta(ClienteFalso):
+        modelos = []
+
+        def generate_content_stream(self, model, contents, config):
+            self.modelos.append(model)
+            raise ErroApi(400)
+            yield
+
+    cli = Conta()
+    with pytest.raises(ErroModelo):
+        list(GeminiLLM(cli, dormir=lambda s: None, reserva="reserva").gerar("s", [Turno("usuario", texto="x")], [], "principal"))
+    assert cli.modelos == ["principal"]
+
+
+def test_settings_modelo_reserva_padrao():
+    from seinfra.config import Settings
+
+    assert Settings().modelo_reserva == "gemini-3.5-flash-lite"
