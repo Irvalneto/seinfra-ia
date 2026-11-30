@@ -25,3 +25,30 @@ def test_migracao_recria_tsv_antigo_com_f_normalizar(db):
                          WHERE a.attrelid = 'dispositivos'::regclass AND a.attname = 'tsv'""").fetchone()["e"]
     assert "f_normalizar" in expr
     assert db.execute("SELECT count(*) n FROM pg_indexes WHERE indexname = 'dispositivos_tsv'").fetchone()["n"] == 1
+
+
+TABELAS_APP = {"usuarios", "sessoes", "tentativas_login", "conversas", "mensagens", "auditoria", "documentos_gerados"}
+
+
+def test_schema_cria_tabelas_da_aplicacao(db):
+    nomes = {r["tablename"] for r in db.execute("select tablename from pg_tables where schemaname='public'")}
+    assert TABELAS_APP <= nomes
+
+
+def test_mensagem_papel_invalido_falha(db):
+    import psycopg
+    import pytest
+
+    uid = db.execute("insert into usuarios (email, nome, senha_hash) values ('a@x.br','A','h') returning id").fetchone()["id"]
+    cid = db.execute("insert into conversas (usuario_id, titulo) values (%s,'t') returning id", (uid,)).fetchone()["id"]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute("insert into mensagens (conversa_id, papel, conteudo) values (%s,'sistema','x')", (cid,))
+
+
+def test_settings_modelos_e_sessao(monkeypatch):
+    from seinfra.config import Settings
+
+    monkeypatch.setenv("SEINFRA_GEMINI_CHAT_MODEL", "gemini-x")
+    s = Settings()
+    assert s.chat_model == "gemini-x" and s.parecer_model == "gemini-2.5-pro"
+    assert s.sessao_horas == 12 and s.cookie_seguro is True
