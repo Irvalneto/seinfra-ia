@@ -75,3 +75,14 @@ def test_referencias_compostas_ligam_artigo_a_norma_certa(db_normas_minimas, tex
 def test_cf_maiusculo_no_fim_da_frase_continua_valendo(db_normas_minimas):
     [ref] = extrair_referencias("art. 37 da CF.")
     assert resolver(db_normas_minimas, ref) == "cf-1988" and ref.artigo == "37"
+
+
+@pytest.mark.parametrize("texto", [
+    "A IN 22/2021 trata do GEO-Obras; o art. 125, § 1º, da Lei 14.133 fixa o limite.",
+    "Veja a IN 22/2021 e o art. 125, inciso II, da Lei 14.133.",
+    "Veja a IN 22/2021 e o art. 125, caput, da Lei 14.133.",
+    "Veja a IN 22/2021 e o art. 125, parágrafo único, da Lei 14.133.",
+])
+def test_paragrafo_ou_inciso_entre_artigo_e_norma_liga_a_norma_seguinte(db_normas_minimas, texto):
+    refs = [r for r in extrair_referencias(texto) if r.artigo]
+    assert [(resolver(db_normas_minimas, r), r.artigo) for r in refs] == [("lei-14133-2021", "125")]

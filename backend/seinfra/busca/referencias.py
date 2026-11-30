@@ -56,7 +56,11 @@ _RE_NORMA = re.compile(
 )
 # "cf." seguido de "art."/lei/número é "confira", não Constituição Federal
 _RE_CF = re.compile(r"\b(constituicao federal|constituicao da republica|cf(?:/88)?)\b(?!\.\s*(?:arts?\b|artigo|lei|\d))")
-_RE_LIGA_ADIANTE = re.compile(r"^\s*,?\s*(?:d[aoe]s?|dest[ae]|nest[ae]|n[ao]s?)\b")
+# "art. N[, § 1º | inciso II | caput | parágrafo único | alínea a,] da Lei X" liga à norma seguinte
+_SUBDIVISAO = r"(?:§+\s*\d+[º°o]?|incisos?\s+[ivxlc]+|inc\.\s*[ivxlc]+|alineas?\s+\"?'?[a-z]\"?'?|caput|paragrafo\s+unico)"
+_RE_LIGA_ADIANTE = re.compile(
+    r"^(?:\s*,?\s*" + _SUBDIVISAO + r")*\s*,?\s*(?:d[aoe]s?|dest[ae]|nest[ae]|n[ao]s?)\b"
+)
 _RE_ADCT = re.compile(r"^\s*(?:,|do|da)?\s*adct\b")
 _RE_ARTS = re.compile(r"\b(?:arts?|artigos?)\b\.?\s*((?:\d+\s*[º°o]?\s*(?:-\s*[a-z]\b)?\s*(?:,|\be\b|\ba\b)?\s*)+)")
 _RE_ART_NUM = re.compile(r"(\d+)\s*[º°o]?\s*(?:-\s*([a-z])\b)?")
