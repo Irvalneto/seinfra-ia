@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
     embed_model: str = Field("gemini-embedding-001", alias="SEINFRA_GEMINI_EMBED_MODEL")
     embed_dim: int = Field(DIMENSAO_EMBEDDING, alias="SEINFRA_EMBED_DIM")
-    ocr_model: str = Field("gemini-2.5-flash", alias="SEINFRA_GEMINI_OCR_MODEL")
+    ocr_model: str = Field("gemini-3.5-flash-lite", alias="SEINFRA_GEMINI_OCR_MODEL")
     # gemini-2.5-* não está disponível para contas novas; os Pro exigem faturamento ativo
     # (com faturamento: SEINFRA_GEMINI_PARECER_MODEL=gemini-pro-latest)
     chat_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_CHAT_MODEL")
