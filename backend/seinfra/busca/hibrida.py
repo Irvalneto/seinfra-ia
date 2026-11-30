@@ -3,6 +3,7 @@
 Estas funções são as ferramentas que o agente usa: buscar(), ler_dispositivo(), listar_normas().
 """
 
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal
@@ -34,6 +35,8 @@ SINONIMOS = {
 }
 _REF_ARTIGO = re.compile(r"\b(?:arts?|artigos?)\b\.?\s*\d+[º°o]?(?:\s*-\s*[A-Za-z]\b)?", re.IGNORECASE)
 _SIGLA_ART = re.compile(r"\bART\b(?!\s*\.|\s*\d)")  # "ART" maiúsculo, sem número: Anotação de Resp. Técnica
+
+logger = logging.getLogger(__name__)
 
 RRF_K = 60
 TOP_CANDIDATOS = 30
@@ -172,8 +175,14 @@ def buscar(
     textuais = _textuais(conn, consulta, where, params)
 
     # 3. Vetor (similaridade de cosseno).
-    vetor = np.array(embedder.embed_consulta(consulta), dtype=np.float32)
-    vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
+    # Se o embedding da consulta falhar (cota do Gemini, rede), segue só com a busca textual.
+    try:
+        vetor = np.array(embedder.embed_consulta(consulta), dtype=np.float32)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("embedding da consulta indisponível (%s); busca só textual", e.__class__.__name__)
+        vetoriais = []
+    else:
+        vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
 
     # 4. Fusão por ranking recíproco.
     pontos: dict[int, float] = {}

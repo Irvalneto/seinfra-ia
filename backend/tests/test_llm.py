@@ -78,7 +78,7 @@ class ErroApi(Exception):
 @pytest.mark.parametrize("codigo,temporario,trecho", [(429, True, "limite de uso"), (503, True, "não respondeu"), (400, False, "Erro ao consultar")])
 def test_gemini_erros_viram_erro_modelo(codigo, temporario, trecho):
     with pytest.raises(ErroModelo) as e:
-        list(GeminiLLM(ClienteFalso(erro=ErroApi(codigo))).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+        list(GeminiLLM(ClienteFalso(erro=ErroApi(codigo)), dormir=lambda s: None).gerar("s", [Turno("usuario", texto="x")], [], "m"))
     assert e.value.temporario is temporario and trecho in e.value.mensagem_usuario
 
 
@@ -90,3 +90,34 @@ def test_modelo_falso_segue_roteiro_e_registra_chamadas():
         list(m.gerar("s2", [Turno("usuario", texto="q")], [], "y"))
     assert m.chamadas[1]["sistema"] == "s2" and m.chamadas[1]["ferramentas"] == [] and m.chamadas[1]["modelo"] == "y"
     assert m.chamadas[1]["turnos"][0].texto == "q"
+
+
+def test_gemini_repete_em_erro_temporario_antes_de_comecar():
+    esperas = []
+
+    class Instavel(ClienteFalso):
+        n = 0
+
+        def generate_content_stream(self, model, contents, config):
+            self.n += 1
+            if self.n <= 2:
+                raise ErroApi(503)
+            yield from super().generate_content_stream(model, contents, config)
+
+    cli = Instavel([_chunk(_parte("ok"))])
+    ev = list(GeminiLLM(cli, dormir=esperas.append).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+    assert [type(e).__name__ for e in ev] == ["TextoParcial", "FimModelo"] and esperas == [2, 5] and cli.n == 3
+
+
+def test_gemini_nao_repete_erro_definitivo():
+    esperas = []
+    with pytest.raises(ErroModelo):
+        list(GeminiLLM(ClienteFalso(erro=ErroApi(400)), dormir=esperas.append).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+    assert esperas == []
+
+
+def test_modelos_padrao_disponiveis_no_plano_gratuito():
+    from seinfra.config import Settings
+
+    s = Settings()
+    assert s.chat_model == "gemini-3.8-flash" and s.parecer_model == "gemini-3.8-flash"

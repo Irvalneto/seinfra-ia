@@ -16,8 +16,10 @@ class Settings(BaseSettings):
     embed_model: str = Field("gemini-embedding-001", alias="SEINFRA_GEMINI_EMBED_MODEL")
     embed_dim: int = Field(DIMENSAO_EMBEDDING, alias="SEINFRA_EMBED_DIM")
     ocr_model: str = Field("gemini-2.5-flash", alias="SEINFRA_GEMINI_OCR_MODEL")
-    chat_model: str = Field("gemini-2.5-flash", alias="SEINFRA_GEMINI_CHAT_MODEL")
-    parecer_model: str = Field("gemini-2.5-pro", alias="SEINFRA_GEMINI_PARECER_MODEL")
+    # gemini-2.5-* não está disponível para contas novas; os Pro exigem faturamento ativo
+    # (com faturamento: SEINFRA_GEMINI_PARECER_MODEL=gemini-pro-latest)
+    chat_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_CHAT_MODEL")
+    parecer_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_PARECER_MODEL")
     sessao_horas: int = Field(12, alias="SEINFRA_SESSAO_HORAS")
     cookie_seguro: bool = Field(True, alias="SEINFRA_COOKIE_SEGURO")
 

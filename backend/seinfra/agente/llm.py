@@ -67,9 +67,15 @@ def _traduzir_erro(e: Exception) -> ErroModelo:
     return ErroModelo(f"Erro ao consultar o Gemini: {str(e)[:200]}", False)
 
 
+ESPERAS_REPETICAO = (2, 5)  # segundos antes da 2ª e da 3ª tentativa em erro temporário (503, sobrecarga)
+
+
 class GeminiLLM:
-    def __init__(self, client):
+    def __init__(self, client, dormir=None):
+        import time
+
         self._client = client
+        self._dormir = dormir or time.sleep
 
     @staticmethod
     def _conteudos(turnos: list[Turno]) -> list:
@@ -104,21 +110,28 @@ class GeminiLLM:
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
             temperature=0.2,
         )
-        try:
-            for chunk in self._client.models.generate_content_stream(
-                model=modelo, contents=self._conteudos(turnos), config=config
-            ):
-                for cand in chunk.candidates or []:
-                    for parte in (cand.content.parts if cand.content else None) or []:
-                        fc = getattr(parte, "function_call", None)
-                        if fc is not None:
-                            yield PedidoFerramenta(ChamadaFerramenta(fc.name, dict(fc.args or {}), getattr(fc, "id", None), bruto=parte))
-                        elif getattr(parte, "text", None) and not getattr(parte, "thought", None):
-                            yield TextoParcial(parte.text)
-        except ErroModelo:
-            raise
-        except Exception as e:  # noqa: BLE001 — erros da API/rede viram mensagem em português
-            raise _traduzir_erro(e) from e
+        conteudos = self._conteudos(turnos)
+        for tentativa in range(len(ESPERAS_REPETICAO) + 1):
+            emitiu = False
+            try:
+                for chunk in self._client.models.generate_content_stream(model=modelo, contents=conteudos, config=config):
+                    for cand in chunk.candidates or []:
+                        for parte in (cand.content.parts if cand.content else None) or []:
+                            fc = getattr(parte, "function_call", None)
+                            if fc is not None:
+                                emitiu = True
+                                yield PedidoFerramenta(ChamadaFerramenta(fc.name, dict(fc.args or {}), getattr(fc, "id", None), bruto=parte))
+                            elif getattr(parte, "text", None) and not getattr(parte, "thought", None):
+                                emitiu = True
+                                yield TextoParcial(parte.text)
+                break
+            except Exception as e:  # noqa: BLE001 — erros da API/rede viram mensagem em português
+                erro = e if isinstance(e, ErroModelo) else _traduzir_erro(e)
+                # só repete se nada foi mostrado ao usuário; cota (429) não melhora em segundos
+                if erro.temporario and not emitiu and getattr(e, "code", None) != 429 and tentativa < len(ESPERAS_REPETICAO):
+                    self._dormir(ESPERAS_REPETICAO[tentativa])
+                    continue
+                raise erro from e
         yield FimModelo()
 
 

@@ -50,5 +50,5 @@ def test_settings_modelos_e_sessao(monkeypatch):
 
     monkeypatch.setenv("SEINFRA_GEMINI_CHAT_MODEL", "gemini-x")
     s = Settings()
-    assert s.chat_model == "gemini-x" and s.parecer_model == "gemini-2.5-pro"
+    assert s.chat_model == "gemini-x" and s.parecer_model == "gemini-3.8-flash"
     assert s.sessao_horas == 12 and s.cookie_seguro is True
