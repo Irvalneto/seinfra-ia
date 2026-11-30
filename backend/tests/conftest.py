@@ -68,3 +68,18 @@ def db_mini(db, tmp_path):
         situacao="revogada",
         nota_vigencia="Revogada pela Lei 14.133/2021; aplica-se apenas a contratos firmados sob sua vigência."))
     return db
+
+
+def criar_documento(db, paginas_total: int = 0, status: str = "recebido", tipo: str = "pdf", conversa: bool = True,
+                    email: str = "dono@x.br") -> tuple[int, int, int | None]:
+    """Cria usuário (se preciso), conversa e documento enviado; devolve (usuario_id, documento_id, conversa_id)."""
+    u = db.execute("select id from usuarios where email=%s", (email,)).fetchone()
+    uid = u["id"] if u else db.execute(
+        "insert into usuarios (email, nome, senha_hash) values (%s,'Dono','h') returning id", (email,)).fetchone()["id"]
+    cid = db.execute("insert into conversas (usuario_id, titulo) values (%s,'c') returning id", (uid,)).fetchone()["id"] if conversa else None
+    did = db.execute(
+        """insert into documentos_enviados (usuario_id, conversa_id, nome_original, tipo, tamanho_bytes, sha256,
+           paginas_total, status, expira_em) values (%s,%s,'processo.pdf',%s,1,'h',%s,%s, now() + interval '90 days') returning id""",
+        (uid, cid, tipo, paginas_total, status)).fetchone()["id"]
+    db.commit()
+    return uid, did, cid
