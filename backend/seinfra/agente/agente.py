@@ -1,16 +1,21 @@
 """Laço do agente: function calling sobre o acervo, verificação determinística das citações e avisos."""
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from ..busca.hibrida import Resultado
 from ..busca.referencias import Referencia, extrair_referencias, resolver
-from .ferramentas import DECLARACOES, ContextoFerramentas, executar_ferramenta
+from .ferramentas import ContextoFerramentas, declaracoes, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
 from .llm import AvisoModelo, ErroModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, TextoParcial, Turno
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
+# "fls. 23", "fl. 7", "folhas 10 a 12", "pág. 4", "páginas 3-5", "p. 9"
+_RE_FOLHAS = re.compile(r"\b(?:fls?\.|folhas?|p[áa]gs?\.|p[áa]ginas?|p\.)\s*(\d+)(?:\s*(?:-|–|a|à|até)\s*(\d+))?",
+                        re.IGNORECASE)
+MAX_INTERVALO_FOLHAS = 50
 AVISO_HISTORICO_CORTADO = "Parte do histórico da conversa não foi enviada ao modelo por tamanho."
 ERRO_RESPOSTA_VAZIA = "O Gemini não devolveu resposta. Tente reformular a pergunta."
 _NOME_TIPO = {"lei": "Lei", "lc": "Lei Complementar", "decreto": "Decreto", "decreto-lei": "Decreto-Lei",
@@ -126,12 +131,49 @@ class Agente:
         for r in citadas:
             if r.situacao != "vigente":
                 avisos.append(f"{r.rotulo} da {r.norma_titulo}: {r.situacao} — {r.nota_vigencia}".rstrip(" —"))
-        return [_citacao(r) for r in citadas], list(dict.fromkeys(avisos))
+        citacoes = [_citacao(r) for r in citadas]
+        if ctx.documentos_conversa:
+            paginas_cit, avisos_pag = self._paginas_citadas(texto, ctx)
+            citacoes += paginas_cit
+            avisos += avisos_pag
+        return citacoes, list(dict.fromkeys(avisos))
 
-    def responder(self, pergunta: str, historico: list[tuple[str, str]], modo: str | None = None) -> Iterator[Evento]:
+    @staticmethod
+    def _paginas_citadas(texto: str, ctx: ContextoFerramentas) -> tuple[list[dict], list[str]]:
+        """Toda folha citada precisa ter sido lida por buscar_no_processo/ler_paginas nesta resposta."""
+        citacoes, avisos = [], []
+        for m in _RE_FOLHAS.finditer(texto):
+            ini = int(m.group(1))
+            fim = int(m.group(2)) if m.group(2) else ini
+            if fim < ini or fim - ini > MAX_INTERVALO_FOLHAS:
+                fim = ini
+            for n in range(ini, fim + 1):
+                doc = next((d for d in ctx.documentos_conversa if (d["id"], n) in ctx.paginas_lidas), None)
+                if doc is None:
+                    avisos.append(f"Página {n} do processo citada sem ter sido lida. Confira antes de usar.")
+                else:
+                    item = {"documento_id": doc["id"], "nome": doc["nome_original"], "pagina": n}
+                    if item not in citacoes:
+                        citacoes.append(item)
+        return citacoes, avisos
+
+    @staticmethod
+    def _secao_documentos(documentos: list[dict]) -> str:
+        linhas = []
+        for d in documentos:
+            unidade = "trechos" if d["tipo"] == "docx" else "páginas"
+            linhas.append(f"- documento_id {d['id']}: {d['nome_original']} ({d['tipo'].upper()}, {d['paginas_total']} {unidade}, "
+                          f"status {d['status']}, {d['paginas_processadas']} processadas)")
+        return ("\n\n## documentos_da_conversa\n\nDocumentos anexados a esta conversa (use as ferramentas de processo e cite "
+                "\"fls. N\"; em DOCX, cite \"trecho N\"):\n" + "\n".join(linhas))
+
+    def responder(self, pergunta: str, historico: list[tuple[str, str]], modo: str | None = None,
+                  documentos: list[dict] | None = None) -> Iterator[Evento]:
         sistema = compor_prompt_sistema(self.harness, modo)
+        if documentos:
+            sistema += self._secao_documentos(documentos)
         nome_modelo = self.settings.parecer_model if modo in MODOS_PARECER else self.settings.chat_model
-        ctx = ContextoFerramentas(self.conn, self.embedder, self.harness)
+        ctx = ContextoFerramentas(self.conn, self.embedder, self.harness, documentos_conversa=list(documentos or []))
         anteriores, cortou = self._historico(historico)
         turnos = anteriores + [Turno("usuario", texto=pergunta)]
         resposta = ""
@@ -139,7 +181,7 @@ class Agente:
         rodadas = 0
         try:
             while True:
-                ferramentas = DECLARACOES if rodadas < self.max_rodadas else []
+                ferramentas = declaracoes(ctx) if rodadas < self.max_rodadas else []
                 texto_rodada, pedidos = "", []
                 for ev in self.modelo.gerar(sistema, turnos, ferramentas, nome_modelo):
                     if isinstance(ev, TextoParcial):
