@@ -3,12 +3,14 @@
 import logging
 import queue
 import threading
+import time
 from collections.abc import Callable
 
 from psycopg.types.json import Jsonb
 
 from .extracao import extrair_paginas
 from .indice import gravar_paginas
+from .retencao import apagar_expirados
 from .sumario import gerar_sumario
 
 logger = logging.getLogger(__name__)
@@ -16,7 +18,9 @@ LOTE = 20
 
 
 class Processador:
-    def __init__(self, fabrica_conexao: Callable, settings, ocr_factory: Callable, embedder, llm, modelo_sumario: str):
+    def __init__(self, fabrica_conexao: Callable, settings, ocr_factory: Callable, embedder, llm, modelo_sumario: str,
+                 intervalo_limpeza_s: float = 6 * 3600):
+        self._intervalo_limpeza, self._ultima_limpeza = intervalo_limpeza_s, 0.0
         self._conexao, self._settings = fabrica_conexao, settings
         self._ocr_factory, self._embedder, self._llm, self._modelo_sumario = ocr_factory, embedder, llm, modelo_sumario
         self._fila: queue.Queue[tuple[str, int]] = queue.Queue()
@@ -45,6 +49,8 @@ class Processador:
 
     def _laco(self) -> None:
         while not self._parar.is_set():
+            if time.monotonic() - self._ultima_limpeza >= self._intervalo_limpeza:
+                self._limpar_expirados()
             try:
                 acao, documento_id = self._fila.get(timeout=0.5)
             except queue.Empty:
@@ -53,6 +59,16 @@ class Processador:
                 (self.reprocessar_pendentes if acao == "reprocessar" else self.processar)(documento_id)
             except Exception:  # noqa: BLE001 — a thread não pode morrer
                 logger.exception("falha ao processar documento %s", documento_id)
+
+    def _limpar_expirados(self) -> None:
+        self._ultima_limpeza = time.monotonic()
+        try:
+            with self._conexao() as conn:
+                n = apagar_expirados(conn, self._settings.uploads_dir)
+            if n:
+                logger.info("%s documento(s) expirado(s) apagado(s)", n)
+        except Exception:  # noqa: BLE001
+            logger.exception("falha na limpeza de documentos expirados")
 
     # ---- processamento ----
     def _arquivo(self, doc: dict):
