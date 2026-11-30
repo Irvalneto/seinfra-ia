@@ -19,7 +19,7 @@ class Processador:
     def __init__(self, fabrica_conexao: Callable, settings, ocr_factory: Callable, embedder, llm, modelo_sumario: str):
         self._conexao, self._settings = fabrica_conexao, settings
         self._ocr_factory, self._embedder, self._llm, self._modelo_sumario = ocr_factory, embedder, llm, modelo_sumario
-        self._fila: queue.Queue[int] = queue.Queue()
+        self._fila: queue.Queue[tuple[str, int]] = queue.Queue()
         self._parar = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -27,13 +27,16 @@ class Processador:
     def iniciar(self) -> None:
         with self._conexao() as conn:
             for linha in conn.execute("SELECT id FROM documentos_enviados WHERE status IN ('recebido', 'processando') ORDER BY id"):
-                self._fila.put(linha["id"])
+                self._fila.put(("processar", linha["id"]))
         self._parar.clear()
         self._thread = threading.Thread(target=self._laco, name="processador-documentos", daemon=True)
         self._thread.start()
 
     def enfileirar(self, documento_id: int) -> None:
-        self._fila.put(documento_id)
+        self._fila.put(("processar", documento_id))
+
+    def enfileirar_reprocessamento(self, documento_id: int) -> None:
+        self._fila.put(("reprocessar", documento_id))
 
     def parar(self) -> None:
         self._parar.set()
@@ -43,11 +46,11 @@ class Processador:
     def _laco(self) -> None:
         while not self._parar.is_set():
             try:
-                documento_id = self._fila.get(timeout=0.5)
+                acao, documento_id = self._fila.get(timeout=0.5)
             except queue.Empty:
                 continue
             try:
-                self.processar(documento_id)
+                (self.reprocessar_pendentes if acao == "reprocessar" else self.processar)(documento_id)
             except Exception:  # noqa: BLE001 — a thread não pode morrer
                 logger.exception("falha ao processar documento %s", documento_id)
 
