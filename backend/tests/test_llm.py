@@ -121,3 +121,38 @@ def test_modelos_padrao_disponiveis_no_plano_gratuito():
 
     s = Settings()
     assert s.chat_model == "gemini-3.8-flash" and s.parecer_model == "gemini-3.8-flash"
+
+
+@pytest.mark.parametrize("motivo", ["MALFORMED_FUNCTION_CALL", "SAFETY", "RECITATION"])
+def test_finish_reason_problematico_vira_erro_modelo(motivo):  # revisão final I1
+    cli = ClienteFalso([NS(candidates=[NS(content=None, finish_reason=motivo)])])
+    with pytest.raises(ErroModelo) as e:
+        list(GeminiLLM(cli, dormir=lambda s: None).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+    assert "Gemini" in e.value.mensagem_usuario
+
+
+def test_prompt_bloqueado_vira_erro_modelo():  # revisão final I1
+    cli = ClienteFalso([NS(candidates=[], prompt_feedback=NS(block_reason="SAFETY"))])
+    with pytest.raises(ErroModelo, match="bloque"):
+        list(GeminiLLM(cli).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+
+
+def test_max_tokens_vira_aviso_de_resposta_truncada():  # revisão final I1
+    from seinfra.agente.llm import AvisoModelo
+
+    cli = ClienteFalso([NS(candidates=[NS(content=NS(parts=[_parte("começo")]), finish_reason="MAX_TOKENS")])])
+    ev = list(GeminiLLM(cli).gerar("s", [Turno("usuario", texto="x")], [], "m"))
+    assert any(isinstance(e, AvisoModelo) and "truncada" in e.texto for e in ev)
+
+
+def test_turno_vazio_do_historico_nao_e_enviado():  # revisão final I1
+    conteudos = GeminiLLM._conteudos([Turno("usuario", texto="p1"), Turno("modelo", texto=""), Turno("usuario", texto="p2")])
+    assert all(c.parts for c in conteudos)
+
+
+def test_cliente_gemini_tem_timeout():  # revisão final I2
+    from seinfra.agente.llm import criar_cliente_gemini
+    from seinfra.config import Settings
+
+    cli = criar_cliente_gemini(Settings())
+    assert cli._api_client._http_options.timeout == 120_000

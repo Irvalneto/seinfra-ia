@@ -1,9 +1,11 @@
 """Ferramentas que o agente chama (function calling) sobre o acervo normativo."""
 
+import re
 from dataclasses import dataclass, field
 from typing import get_args
 
 from ..busca.hibrida import Filtros, Resultado, buscar, ler_dispositivo, listar_normas
+from ..corpus.chunker import normalizar_artigo
 from ..corpus.modelos import Orgao
 from .harness import Harness
 
@@ -111,9 +113,15 @@ def _buscar_normas(args: dict, ctx: ContextoFerramentas) -> dict:
     return _registrar(ctx, buscar(ctx.conn, ctx.embedder, args["consulta"], filtros, k=k))
 
 
+def _artigo_normalizado(artigo) -> str:
+    """'art. 125', '125º', ' 6º-A ' → '125', '6-A'; 'adct-10' → 'ADCT-10'."""
+    s = re.sub(r"^(?:arts?\.?|artigos?)\s*", "", str(artigo).strip(), flags=re.IGNORECASE)
+    return normalizar_artigo(s) if s[:1].isdigit() else s.upper()
+
+
 def _ler_dispositivo(args: dict, ctx: ContextoFerramentas) -> dict:
     _exigir(args, "norma_id", "artigo")
-    resultados = ler_dispositivo(ctx.conn, args["norma_id"], str(args["artigo"]))
+    resultados = ler_dispositivo(ctx.conn, args["norma_id"], _artigo_normalizado(args["artigo"]))
     if not resultados:
         return {"erro": f"Dispositivo não encontrado no acervo: art. {args['artigo']} da norma {args['norma_id']}."}
     return _registrar(ctx, resultados)

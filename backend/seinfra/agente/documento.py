@@ -83,9 +83,13 @@ def _corpo(doc, markdown: str) -> None:
         i += 1
 
 
+_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # o XML do Word não aceita
+
+
 def gerar_docx(tipo: Literal["parecer", "checklist", "nota_tecnica"], titulo: str, conteudo_markdown: str, data: date) -> bytes:
     if tipo not in TITULOS:
         raise ValueError(f"Tipo de documento inválido: {tipo!r}. Use: {', '.join(TITULOS)}")
+    titulo, conteudo_markdown = _CONTROLE.sub("", titulo), _CONTROLE.sub("", conteudo_markdown)
     doc = Document()
     doc.styles["Normal"].font.name = "Arial"
     doc.styles["Normal"].font.size = Pt(11)

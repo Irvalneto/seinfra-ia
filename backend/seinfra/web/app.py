@@ -1,9 +1,11 @@
 """API FastAPI da IA do Controle Interno: login, conversas com respostas em SSE, normas, documentos e auditoria."""
 
 import json
+import logging
 from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from datetime import date
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -17,7 +19,9 @@ from ..db.conn import aplicar_schema, connect
 from . import repositorio as repo
 from .auth import MuitasTentativas, abrir_sessao, autenticar, fechar_sessao, usuario_da_sessao
 
+logger = logging.getLogger(__name__)
 COOKIE = "seinfra_sessao"
+ERRO_INTERNO = "Erro interno ao gerar a resposta. Tente de novo."
 MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -32,7 +36,7 @@ class NovaConversa(BaseModel):
 
 class NovaMensagem(BaseModel):
     texto: str
-    modo: str | None = None
+    modo: Literal["consulta", "analise", "parecer", "checklist", "nota_tecnica"] | None = None
 
     @field_validator("texto")
     @classmethod
@@ -49,7 +53,9 @@ def _fabrica_padrao(settings: Settings) -> Callable:
     from ..agente.llm import GeminiLLM
     from ..busca.embeddings import GeminiEmbedder
 
-    cliente = genai.Client(api_key=settings.gemini_api_key or "via-proxy")
+    from ..agente.llm import criar_cliente_gemini
+
+    cliente = criar_cliente_gemini(settings)
     harness = carregar_harness(HARNESS_PADRAO)
     llm, embedder = GeminiLLM(cliente), GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
     return lambda conn: Agente(llm, harness, conn, embedder, settings)
@@ -153,11 +159,18 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
         def fluxo() -> Iterator[str]:
             # conexão própria: a do Depends fecha antes de a resposta em streaming terminar
             with connect(settings.database_url) as c:
-                agente = criar_agente(c)
-                for ev in agente.responder(dados.texto, historico, dados.modo):
-                    if isinstance(ev, EventoFim):
-                        yield from _finalizar(c, ev)
-                    yield _sse(ev.tipo, asdict(ev))
+                try:
+                    agente = criar_agente(c)
+                    for ev in agente.responder(dados.texto, historico, dados.modo):
+                        if isinstance(ev, EventoFim):
+                            yield from _finalizar(c, ev)
+                        yield _sse(ev.tipo, asdict(ev))
+                except Exception:  # noqa: BLE001 — toda resposta termina com `fim`, mesmo em falha inesperada
+                    logger.exception("falha ao responder na conversa %s", conversa_id)
+                    c.rollback()
+                    yield _sse("erro", {"mensagem": ERRO_INTERNO, "temporario": True, "tipo": "erro"})
+                    yield _sse("fim", {"resposta": "", "citacoes": [], "avisos": [], "documentos": [],
+                                       "completa": False, "tipo": "fim"})
 
         def _finalizar(c, fim: EventoFim) -> Iterator[str]:
             if fim.completa:
@@ -166,7 +179,8 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
                 did = repo.salvar_documento(c, usuario["id"], conversa_id, d["tipo"], d["titulo"],
                                             gerar_docx(d["tipo"], d["titulo"], d["conteudo_markdown"], date.today()))
                 repo.registrar_auditoria(c, usuario["id"], "documento_gerado", detalhe={"documento_id": did, "tipo": d["tipo"]})
-                yield _sse("documento", {"id": did, "tipo": d["tipo"], "titulo": d["titulo"], "url": f"/api/documentos/{did}"})
+                yield _sse("documento", {"id": did, "tipo": d["tipo"], "titulo": d["titulo"],
+                                         "url": f"/api/documentos/{did}", "avisos": d.get("avisos", [])})
             repo.registrar_auditoria(
                 c, usuario["id"], "pergunta", [x["norma_id"] for x in fim.citacoes],
                 {"conversa_id": conversa_id, "modo": dados.modo, "completa": fim.completa,

@@ -86,3 +86,36 @@ def test_cf_maiusculo_no_fim_da_frase_continua_valendo(db_normas_minimas):
 def test_paragrafo_ou_inciso_entre_artigo_e_norma_liga_a_norma_seguinte(db_normas_minimas, texto):
     refs = [r for r in extrair_referencias(texto) if r.artigo]
     assert [(resolver(db_normas_minimas, r), r.artigo) for r in refs] == [("lei-14133-2021", "125")]
+
+
+@pytest.mark.parametrize("texto,norma,artigo", [  # revisão final C1: nomes qualificados
+    ("art. 999 da Lei Federal nº 14.133/2021", "lei-14133-2021", "999"),
+    ("art. 42 da Lei Complementar Federal nº 101/2000", "lcp-101-2000", "42"),
+    ("art. 3º da Instrução Normativa TCM-PA nº 22/2021", "in-22-2021-tcmpa", "3"),
+    ("art. 3º da IN TCMPA nº 22/2021", "in-22-2021-tcmpa", "3"),
+])
+def test_norma_com_qualificador_e_reconhecida(db_normas_minimas, texto, norma, artigo):
+    [ref] = [r for r in extrair_referencias(texto) if r.artigo]
+    assert (resolver(db_normas_minimas, ref), ref.artigo) == (norma, artigo)
+
+
+@pytest.mark.parametrize("texto", [  # revisão final C1: subdivisões variadas antes de "da Lei"
+    "A IN 22/2021 trata do GEO-Obras; o art. 125, I, da Lei 14.133 fixa o limite.",
+    "A IN 22/2021 trata do GEO-Obras; o art. 125, §§ 1º e 2º, da Lei 14.133 fixa o limite.",
+    "A IN 22/2021 trata do GEO-Obras; o art. 125, inciso II, alínea “a”, da Lei 14.133.",
+    "A IN 22/2021 trata do GEO-Obras; o art. 125, caput e § 1º, da Lei 14.133.",
+    "A IN 22/2021 trata do GEO-Obras; o art. 125 da Lei Federal nº 14.133/2021.",
+])
+def test_artigo_liga_a_norma_seguinte_com_subdivisoes_variadas(db_normas_minimas, texto):
+    refs = [r for r in extrair_referencias(texto) if r.artigo]
+    assert [(resolver(db_normas_minimas, r), r.artigo) for r in refs] == [("lei-14133-2021", "125")]
+
+
+def test_cc_liga_os_dois_artigos_a_norma_seguinte(db_normas_minimas):
+    refs = [r for r in extrair_referencias("Veja a IN 22/2021. O art. 125 c/c art. 124 da Lei 14.133.") if r.artigo]
+    assert sorted((resolver(db_normas_minimas, r), r.artigo) for r in refs) == [("lei-14133-2021", "124"), ("lei-14133-2021", "125")]
+
+
+def test_forma_norma_virgula_artigo_continua_ligando_para_tras(db_normas_minimas):
+    refs = [r for r in extrair_referencias("Lei nº 14.133/21, art. 125, e LRF, art. 42.") if r.artigo]
+    assert [(resolver(db_normas_minimas, r), r.artigo) for r in refs] == [("lei-14133-2021", "125"), ("lcp-101-2000", "42")]

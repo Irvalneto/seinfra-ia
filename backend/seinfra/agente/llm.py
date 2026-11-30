@@ -43,7 +43,15 @@ class FimModelo:
     pass
 
 
-EventoModelo = TextoParcial | PedidoFerramenta | FimModelo
+@dataclass
+class AvisoModelo:
+    texto: str
+
+
+EventoModelo = TextoParcial | PedidoFerramenta | AvisoModelo | FimModelo
+
+_FIM_NORMAL = {None, "", "STOP", "FINISH_REASON_UNSPECIFIED"}
+AVISO_TRUNCADA = "A resposta do Gemini foi truncada por tamanho; peça a continuação se precisar."
 
 
 class ErroModelo(Exception):
@@ -55,6 +63,33 @@ class ErroModelo(Exception):
 
 class ModeloLLM(Protocol):
     def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str) -> Iterator[EventoModelo]: ...
+
+
+def _nome_motivo(valor) -> str | None:
+    if valor is None:
+        return None
+    nome = getattr(valor, "name", None) or str(valor)
+    return nome.split(".")[-1].upper()
+
+
+def _verificar_fim(motivo: str | None) -> AvisoModelo | None:
+    """finish_reason do Gemini: STOP é normal; MAX_TOKENS vira aviso; o resto vira erro em português."""
+    if motivo in _FIM_NORMAL:
+        return None
+    if motivo == "MAX_TOKENS":
+        return AvisoModelo(AVISO_TRUNCADA)
+    if motivo == "MALFORMED_FUNCTION_CALL":
+        raise ErroModelo("O Gemini gerou uma chamada de ferramenta inválida. Tente de novo.", True)
+    raise ErroModelo(f"O Gemini interrompeu a resposta ({motivo}). Reformule a pergunta e tente de novo.", False)
+
+
+def criar_cliente_gemini(settings):
+    """Cliente google-genai com tempo-limite: sem ele um stream travado prenderia a requisição para sempre."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(api_key=settings.gemini_api_key or "via-proxy",
+                        http_options=types.HttpOptions(timeout=settings.gemini_timeout_s * 1000))
 
 
 def _traduzir_erro(e: Exception) -> ErroModelo:
@@ -84,9 +119,12 @@ class GeminiLLM:
         conteudos = []
         for t in turnos:
             if t.papel == "usuario":
-                conteudos.append(types.Content(role="user", parts=[types.Part(text=t.texto or "")]))
+                if t.texto:  # turno vazio não vai: a API recusa Content sem partes
+                    conteudos.append(types.Content(role="user", parts=[types.Part(text=t.texto)]))
             elif t.papel == "modelo":
                 partes = [types.Part(text=t.texto)] if t.texto else []
+                if not partes and not t.chamadas:
+                    continue
                 for c in t.chamadas:
                     partes.append(c.bruto if c.bruto is not None else
                                   types.Part(function_call=types.FunctionCall(name=c.nome, args=c.args, id=c.id)))
@@ -114,7 +152,11 @@ class GeminiLLM:
         for tentativa in range(len(ESPERAS_REPETICAO) + 1):
             emitiu = False
             try:
+                avisos: list[AvisoModelo] = []
                 for chunk in self._client.models.generate_content_stream(model=modelo, contents=conteudos, config=config):
+                    bloqueio = getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None)
+                    if bloqueio:
+                        raise ErroModelo("A pergunta foi bloqueada pelos filtros de segurança do Gemini. Reformule e tente de novo.", False)
                     for cand in chunk.candidates or []:
                         for parte in (cand.content.parts if cand.content else None) or []:
                             fc = getattr(parte, "function_call", None)
@@ -124,6 +166,10 @@ class GeminiLLM:
                             elif getattr(parte, "text", None) and not getattr(parte, "thought", None):
                                 emitiu = True
                                 yield TextoParcial(parte.text)
+                        aviso = _verificar_fim(_nome_motivo(getattr(cand, "finish_reason", None)))
+                        if aviso:
+                            avisos.append(aviso)
+                yield from avisos
                 break
             except Exception as e:  # noqa: BLE001 — erros da API/rede viram mensagem em português
                 erro = e if isinstance(e, ErroModelo) else _traduzir_erro(e)

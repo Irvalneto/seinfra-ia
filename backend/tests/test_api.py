@@ -175,3 +175,40 @@ def test_mensagem_vazia_recusada(cliente_com):
     c = cliente_com([])
     cid = c.post("/api/conversas", json={}).json()["id"]
     assert c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "   "}).status_code == 422
+
+
+def test_modo_invalido_recusado_antes_de_gravar(cliente_com):  # revisão final I3
+    c = cliente_com([])
+    cid = c.post("/api/conversas", json={}).json()["id"]
+    assert c.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "modo": "xyz"}).status_code == 422
+    conv = c.get(f"/api/conversas/{cid}").json()
+    assert conv["mensagens"] == [] and conv["titulo"] == "Nova conversa"
+
+
+def test_erro_inesperado_no_fluxo_termina_com_erro_e_fim(cliente_com):  # revisão final I3
+    c = cliente_com([[RuntimeError("falha qualquer")]])
+    cid = c.post("/api/conversas", json={}).json()["id"]
+    ev = _eventos(_perguntar(c, cid))
+    assert ev[-2][0] == "erro" and ev[-2][1]["mensagem"] == "Erro interno ao gerar a resposta. Tente de novo."
+    assert ev[-1][0] == "fim" and ev[-1][1]["completa"] is False
+
+
+def test_conversa_continua_utilizavel_depois_de_erro(cliente_com):  # Review Focus 3
+    roteiro = [[ErroModelo("O Gemini não respondeu. Tente de novo.", True)]] + ROTEIRO_125
+    c = cliente_com(roteiro)
+    cid = c.post("/api/conversas", json={}).json()["id"]
+    _perguntar(c, cid)
+    ev = _eventos(_perguntar(c, cid))
+    assert ev[-1][1]["completa"] is True
+
+
+def test_documento_com_caractere_de_controle_e_avisos_no_evento(cliente_com):  # revisão final I3 / C2
+    md = "## Ementa\nRegular\x01. Nos termos do art. 999 da Lei 14.133."
+    roteiro = [_pedir("gerar_documento", tipo="parecer", titulo="T\x02", conteudo_markdown=md),
+               [TextoParcial("Segue a minuta."), FimModelo()]]
+    c = cliente_com(roteiro)
+    cid = c.post("/api/conversas", json={}).json()["id"]
+    ev = _eventos(_perguntar(c, cid, "gere o parecer", modo="parecer"))
+    [doc] = [d for t, d in ev if t == "documento"]
+    assert any("art. 999" in a for a in doc["avisos"]) and ev[-1][1]["completa"] is True
+    assert c.get(doc["url"]).status_code == 200

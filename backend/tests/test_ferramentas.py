@@ -62,3 +62,9 @@ def test_declaracoes_validas_para_o_sdk():
 
     nomes = [types.FunctionDeclaration(**d).name for d in DECLARACOES]
     assert nomes == ["buscar_normas", "ler_dispositivo", "listar_normas", "carregar_skill", "gerar_documento"]
+
+
+@pytest.mark.parametrize("artigo", ["125", "art. 125", "125º", " 125 "])
+def test_ler_dispositivo_normaliza_numero_do_artigo(ctx, artigo):  # revisão M1 (promovida)
+    r = executar_ferramenta("ler_dispositivo", {"norma_id": "lei-14133-2021", "artigo": artigo}, ctx)
+    assert r["resultados"][0]["artigo"] == "125"

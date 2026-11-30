@@ -7,10 +7,12 @@ from ..busca.hibrida import Resultado
 from ..busca.referencias import Referencia, extrair_referencias, resolver
 from .ferramentas import DECLARACOES, ContextoFerramentas, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
-from .llm import ErroModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, TextoParcial, Turno
+from .llm import AvisoModelo, ErroModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, TextoParcial, Turno
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
+AVISO_HISTORICO_CORTADO = "Parte do histórico da conversa não foi enviada ao modelo por tamanho."
+ERRO_RESPOSTA_VAZIA = "O Gemini não devolveu resposta. Tente reformular a pergunta."
 _NOME_TIPO = {"lei": "Lei", "lc": "Lei Complementar", "decreto": "Decreto", "decreto-lei": "Decreto-Lei",
               "in": "IN", "resolucao": "Resolução", "ra": "Resolução Administrativa", "ato": "Ato", "cf": "CF"}
 
@@ -74,23 +76,25 @@ def _descrever(ref: Referencia) -> str:
 
 class Agente:
     def __init__(self, modelo: ModeloLLM, harness: Harness, conn, embedder, settings,
-                 max_rodadas: int = 8, orcamento_historico: int = 60_000):
+                 max_rodadas: int = 8, orcamento_historico: int = 300_000):
         self.modelo, self.harness, self.conn, self.embedder, self.settings = modelo, harness, conn, embedder, settings
         self.max_rodadas, self.orcamento_historico = max_rodadas, orcamento_historico
 
-    def _historico(self, historico: list[tuple[str, str]]) -> list[Turno]:
-        """Mantém as mensagens mais recentes que cabem no orçamento de caracteres."""
+    def _historico(self, historico: list[tuple[str, str]]) -> tuple[list[Turno], bool]:
+        """Mantém as mensagens mais recentes que cabem no orçamento de caracteres; diz se cortou algo."""
+        validas = [(p, c) for p, c in historico if c and c.strip()]
         escolhidos: list[Turno] = []
         total = 0
-        for papel, conteudo in reversed(historico):
+        for papel, conteudo in reversed(validas):
             if total + len(conteudo) > self.orcamento_historico:
                 break
             escolhidos.append(Turno("usuario" if papel == "usuario" else "modelo", texto=conteudo))
             total += len(conteudo)
         escolhidos.reverse()
+        cortou = len(escolhidos) < len(validas)
         while escolhidos and escolhidos[0].papel != "usuario":  # o Gemini espera começar pelo usuário
             escolhidos.pop(0)
-        return escolhidos
+        return escolhidos, cortou
 
     def _titulo_norma(self, norma_id: str) -> str:
         linha = self.conn.execute("SELECT titulo FROM normas WHERE id = %s", (norma_id,)).fetchone()
@@ -101,7 +105,11 @@ class Agente:
         avisos: list[str] = []
         for ref in extrair_referencias(texto):
             if ref.tipo is None and ref.apelido is None:
-                continue  # "art. 5º" sem norma: não há como verificar
+                # "art. 77" sem norma em todo o texto: só passa se algum artigo com esse número foi lido
+                if ref.artigo and not any(artigo == ref.artigo for _, artigo in ctx.lidos):
+                    avisos.append(f"Citação não verificada no acervo: art. {ref.artigo} (norma não identificada). "
+                                  "Confira antes de usar.")
+                continue
             norma_id = resolver(self.conn, ref)
             if norma_id is None:
                 if ref.tipo != "cf":
@@ -115,8 +123,6 @@ class Agente:
                               "Confira antes de usar.")
             elif lido not in citadas:
                 citadas.append(lido)
-        if not citadas:
-            citadas = list(ctx.lidos.values())[:5]
         for r in citadas:
             if r.situacao != "vigente":
                 avisos.append(f"{r.rotulo} da {r.norma_titulo}: {r.situacao} — {r.nota_vigencia}".rstrip(" —"))
@@ -126,9 +132,10 @@ class Agente:
         sistema = compor_prompt_sistema(self.harness, modo)
         nome_modelo = self.settings.parecer_model if modo in MODOS_PARECER else self.settings.chat_model
         ctx = ContextoFerramentas(self.conn, self.embedder, self.harness)
-        turnos = self._historico(historico) + [Turno("usuario", texto=pergunta)]
+        anteriores, cortou = self._historico(historico)
+        turnos = anteriores + [Turno("usuario", texto=pergunta)]
         resposta = ""
-        avisos: list[str] = []
+        avisos: list[str] = [AVISO_HISTORICO_CORTADO] if cortou else []
         rodadas = 0
         try:
             while True:
@@ -140,6 +147,8 @@ class Agente:
                         yield EventoTexto(ev.texto)
                     elif isinstance(ev, PedidoFerramenta) and ferramentas:
                         pedidos.append(ev.chamada)
+                    elif isinstance(ev, AvisoModelo):
+                        avisos.append(ev.texto)
                 resposta += texto_rodada
                 if not pedidos:
                     break
@@ -157,6 +166,11 @@ class Agente:
             yield EventoFim(resposta, [], avisos, [], completa=False)
             return
 
+        if not resposta.strip() and not ctx.documentos:
+            yield EventoErro(ERRO_RESPOSTA_VAZIA, True)
+            yield EventoFim(resposta, [], avisos, [], completa=False)
+            return
+
         if modo in MODOS_PARECER and not resposta.rstrip().endswith(AVISO_MINUTA):
             complemento = f"\n\n{AVISO_MINUTA}"
             resposta += complemento
@@ -164,7 +178,14 @@ class Agente:
 
         citacoes, avisos_citacao = self._citacoes_e_avisos(resposta, ctx)
         avisos += avisos_citacao
+        documentos = []
+        for d in ctx.documentos:  # a minuta que será assinada passa pela mesma verificação
+            cit_doc, avisos_doc = self._citacoes_e_avisos(d["conteudo_markdown"], ctx)
+            documentos.append({**d, "avisos": avisos_doc})
+            avisos += avisos_doc
+            citacoes += [c for c in cit_doc if c not in citacoes]
+        avisos = list(dict.fromkeys(avisos))
         yield EventoCitacoes(citacoes)
         for a in avisos:
             yield EventoAviso(a)
-        yield EventoFim(resposta, citacoes, avisos, list(ctx.documentos), completa=True)
+        yield EventoFim(resposta, citacoes, avisos, documentos, completa=True)

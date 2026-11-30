@@ -103,4 +103,57 @@ def test_documento_pedido_vai_para_o_fim(agente):
     modelo = ModeloFalso([_pedir("gerar_documento", tipo="parecer", titulo="Aditivo", conteudo_markdown="# R"),
                           _texto("Gerei a minuta.")])
     fim = list(agente(modelo).responder("gere o word", []))[-1]
-    assert fim.documentos == [{"tipo": "parecer", "titulo": "Aditivo", "conteudo_markdown": "# R"}]
+    assert fim.documentos == [{"tipo": "parecer", "titulo": "Aditivo", "conteudo_markdown": "# R", "avisos": []}]
+
+
+def test_artigo_inexistente_com_nome_qualificado_gera_aviso(agente):  # revisão final C1
+    modelo = ModeloFalso([_pedir("ler_dispositivo", norma_id="lei-14133-2021", artigo="125"),
+                          _texto("Veja o art. 999 da Lei Federal nº 14.133/2021.")])
+    fim = list(agente(modelo).responder("x", []))[-1]
+    assert any("art. 999" in a and "não verificada" in a for a in fim.avisos)
+
+
+def test_artigo_lido_de_uma_norma_nao_valida_citacao_de_outra(agente):  # revisão final C1
+    modelo = ModeloFalso([_pedir("ler_dispositivo", norma_id="in-22-2021-tcmpa", artigo="5"),
+                          _texto("A IN 22/2021 trata do GEO-Obras. Já o art. 5º da Lei Federal nº 14.133/2021 dispõe sobre princípios.")])
+    fim = list(agente(modelo).responder("x", []))[-1]
+    assert any("art. 5 da Lei nº 14.133" in a for a in fim.avisos)
+    assert ("in-22-2021-tcmpa", "5") not in [(c["norma_id"], c["artigo"]) for c in fim.citacoes]
+
+
+def test_artigo_sem_norma_identificada_e_sem_leitura_gera_aviso(agente):  # revisão final C1
+    fim = list(agente(ModeloFalso([_texto("Isso está no art. 77.")])).responder("x", []))[-1]
+    assert any("art. 77 (norma não identificada)" in a for a in fim.avisos)
+
+
+def test_citacao_dentro_do_documento_gerado_e_verificada(agente):  # revisão final C2
+    md = "# Fundamentação\nNos termos do art. 999 da Lei 14.133, o aditivo é de 50%."
+    modelo = ModeloFalso([_pedir("gerar_documento", tipo="parecer", titulo="T", conteudo_markdown=md),
+                          _texto("Segue a minuta solicitada.")])
+    fim = list(agente(modelo).responder("gere o parecer", [], modo="parecer"))[-1]
+    assert any("art. 999" in a for a in fim.avisos)
+    assert any("art. 999" in a for a in fim.documentos[0]["avisos"])
+
+
+def test_resposta_vazia_do_modelo_e_incompleta(agente):  # revisão final I1
+    ev = list(agente(ModeloFalso([[FimModelo()]])).responder("x", []))
+    assert ev[-2].tipo == "erro" and ev[-1].completa is False
+
+
+def test_historico_cortado_gera_aviso(agente):  # revisão final I4
+    historico = [("usuario", "Analise: " + "x" * 400_000), ("assistente", "Análise feita.")]
+    fim = list(agente(ModeloFalso([_texto("ok")])).responder("e o item 3?", historico))[-1]
+    assert any("histórico da conversa não foi enviada" in a for a in fim.avisos)
+
+
+def test_orcamento_padrao_comporta_documento_colado_grande(agente):  # revisão final I4
+    historico = [("usuario", "Analise: " + "x" * 70_000), ("assistente", "Análise feita.")]
+    modelo = ModeloFalso([_texto("ok")])
+    fim = list(agente(modelo).responder("e o item 3?", historico))[-1]
+    assert len(modelo.chamadas[0]["turnos"]) == 3 and fim.avisos == []
+
+
+def test_sem_citacoes_quando_a_resposta_nao_cita_nada(agente):  # revisão M3 (promovida)
+    modelo = ModeloFalso([_pedir("buscar_normas", consulta="medição"), _texto("Não encontrei isso no acervo.")])
+    fim = list(agente(modelo).responder("x", []))[-1]
+    assert fim.citacoes == []

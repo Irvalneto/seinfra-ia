@@ -51,16 +51,29 @@ APELIDOS = [
 _NUM = r"(\d{1,3}(?:\.\d{3})+|\d+)"
 _RE_NORMA = re.compile(
     r"\b(lei complementar|decreto[- ]lei|instrucao normativa|resolucao administrativa|resolucao|decreto|lei"
-    r"|lcp?|dl|del|dec|in|ra|res|ato)\b\.?\s*(?:n\s*[º°o]?\s*\.?\s*)?" + _NUM
+    r"|lcp?|dl|del|dec|in|ra|res|ato)\b\.?"
+    # qualificador opcional: "Lei Federal nº", "Lei Complementar Federal", "IN TCM-PA nº", "Instrução Normativa do TCM-PA"
+    r"(?:\s+(?:federal|estadual|municipal|(?:do\s+)?tcm[-/ ]?pa))?"
+    r"\s*(?:n\s*[º°o]?\s*\.?\s*)?" + _NUM
     + r"(?:\s*/\s*(\d{4}|\d{2})\b)?(?:\s*,?\s*de\s+(?:\d{1,2}\s*[º°o]?\s+de\s+[a-z]+\s+de\s+)?(\d{4}))?"
 )
 # "cf." seguido de "art."/lei/número é "confira", não Constituição Federal
 _RE_CF = re.compile(r"\b(constituicao federal|constituicao da republica|cf(?:/88)?)\b(?!\.\s*(?:arts?\b|artigo|lei|\d))")
-# "art. N[, § 1º | inciso II | caput | parágrafo único | alínea a,] da Lei X" liga à norma seguinte
-_SUBDIVISAO = r"(?:§+\s*\d+[º°o]?|incisos?\s+[ivxlc]+|inc\.\s*[ivxlc]+|alineas?\s+\"?'?[a-z]\"?'?|caput|paragrafo\s+unico)"
-_RE_LIGA_ADIANTE = re.compile(
-    r"^(?:\s*,?\s*" + _SUBDIVISAO + r")*\s*,?\s*(?:d[aoe]s?|dest[ae]|nest[ae]|n[ao]s?)\b"
-)
+# "art. N[, I | §§ 1º e 2º | inciso II, alínea “a” | caput | c/c art. M] da Lei X" liga à norma seguinte:
+# o trecho entre o artigo e a norma é curto, não tem fim de frase e termina em "da/do/de/desta/na…".
+_MAX_INTERVALO = 80
+_RE_ABREVIACOES = re.compile(r"\barts?\.|\bn\s*[º°o]\s*\.?|\binc\.|\bc/c\b")
+_RE_FIM_INTERVALO = re.compile(r"(?:\bd[aoe]s?|\bdest[ae]|\bnest[ae]|\bn[ao]s?)\s*$")
+
+
+def _liga_adiante(t: str, fim_artigo: int, inicio_norma: int) -> bool:
+    intervalo = t[fim_artigo:inicio_norma]
+    if len(intervalo) > _MAX_INTERVALO:
+        return False
+    limpo = _RE_ABREVIACOES.sub(" ", intervalo)
+    return not re.search(r"[.;:!?]", limpo) and bool(_RE_FIM_INTERVALO.search(limpo))
+
+
 _RE_ADCT = re.compile(r"^\s*(?:,|do|da)?\s*adct\b")
 _RE_ARTS = re.compile(r"\b(?:arts?|artigos?)\b\.?\s*((?:\d+\s*[º°o]?\s*(?:-\s*[a-z]\b)?\s*(?:,|\be\b|\ba\b)?\s*)+)")
 _RE_ART_NUM = re.compile(r"(\d+)\s*[º°o]?\s*(?:-\s*([a-z])\b)?")
@@ -118,7 +131,7 @@ def extrair_referencias(texto: str) -> list[Referencia]:
         # "art. N da Lei X" liga à norma seguinte; "Lei X, art. N" / "LRF art. N" liga à anterior
         seguintes = [i for i, n in enumerate(normas) if n[0] >= fim]
         anteriores = [i for i, n in enumerate(normas) if n[1] <= inicio]
-        if seguintes and _RE_LIGA_ADIANTE.match(t[fim:]):
+        if seguintes and _liga_adiante(t, fim, normas[seguintes[0]][0]):
             idx = seguintes[0]
         elif anteriores:
             idx = anteriores[-1]

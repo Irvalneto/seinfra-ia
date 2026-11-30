@@ -36,14 +36,12 @@ CORPUS_PADRAO = Path(__file__).resolve().parents[2] / "corpus"
 
 
 def _criar_agente(s: Settings, conn):
-    from google import genai
-
     from .agente.agente import Agente
     from .agente.harness import HARNESS_PADRAO, carregar_harness
-    from .agente.llm import GeminiLLM
+    from .agente.llm import GeminiLLM, criar_cliente_gemini
     from .busca.embeddings import GeminiEmbedder
 
-    cliente = genai.Client(api_key=s.gemini_api_key or "via-proxy")
+    cliente = criar_cliente_gemini(s)
     return Agente(GeminiLLM(cliente), carregar_harness(HARNESS_PADRAO), conn,
                   GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s)
 
