@@ -15,7 +15,7 @@ class RelatorioAgente:
 
 
 def _acertou(citacoes: list[dict], esperados: list[dict]) -> bool:
-    return any(c["norma_id"] == e["norma"] and (e.get("artigo") is None or c["artigo"] == str(e["artigo"]))
+    return any(c.get("norma_id") == e["norma"] and (e.get("artigo") is None or c.get("artigo") == str(e["artigo"]))
                for c in citacoes for e in esperados)
 
 
@@ -27,7 +27,8 @@ def avaliar_agente(agente: Agente, perguntas: list[dict], espera_s: float = 7.0)
         fim = next(e for e in agente.responder(p["pergunta"], []) if isinstance(e, EventoFim))
         detalhes.append({
             "pergunta": p["pergunta"], "acertou": fim.completa and _acertou(fim.citacoes, p["esperado"]),
-            "citacoes": [f'{c["norma_id"]} art. {c["artigo"]}' for c in fim.citacoes],
+            "citacoes": [f'{c["norma_id"]} art. {c["artigo"]}' if "norma_id" in c else f'{c["nome"]} fls. {c["pagina"]}'
+                         for c in fim.citacoes],
             "avisos": fim.avisos, "completa": fim.completa,
         })
     n = len(detalhes) or 1

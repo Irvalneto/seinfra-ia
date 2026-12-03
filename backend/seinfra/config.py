@@ -1,9 +1,12 @@
 from functools import lru_cache
+from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DIMENSAO_EMBEDDING = 768  # casa com vector(768) em db/schema.sql
+RAIZ_REPO = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -15,7 +18,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(None, alias="GEMINI_API_KEY")
     embed_model: str = Field("gemini-embedding-001", alias="SEINFRA_GEMINI_EMBED_MODEL")
     embed_dim: int = Field(DIMENSAO_EMBEDDING, alias="SEINFRA_EMBED_DIM")
-    ocr_model: str = Field("gemini-2.5-flash", alias="SEINFRA_GEMINI_OCR_MODEL")
+    ocr_model: str = Field("gemini-3.5-flash-lite", alias="SEINFRA_GEMINI_OCR_MODEL")
     # gemini-2.5-* não está disponível para contas novas; os Pro exigem faturamento ativo
     # (com faturamento: SEINFRA_GEMINI_PARECER_MODEL=gemini-pro-latest)
     chat_model: str = Field("gemini-3.8-flash", alias="SEINFRA_GEMINI_CHAT_MODEL")
@@ -24,6 +27,11 @@ class Settings(BaseSettings):
     modelo_reserva: str = Field("gemini-3.5-flash-lite", alias="SEINFRA_GEMINI_MODELO_RESERVA")
     gemini_timeout_s: int = Field(120, alias="SEINFRA_GEMINI_TIMEOUT_S")
     sessao_horas: int = Field(12, alias="SEINFRA_SESSAO_HORAS")
+    uploads_dir: Path = Field(RAIZ_REPO / "dados" / "uploads", alias="SEINFRA_UPLOADS_DIR")
+    max_upload_mb: int = Field(200, alias="SEINFRA_MAX_UPLOAD_MB")
+    max_paginas: int = Field(2000, alias="SEINFRA_MAX_PAGINAS")
+    retencao_dias: int = Field(90, alias="SEINFRA_RETENCAO_DIAS")
+    ocr: Literal["gemini", "tesseract"] = Field("gemini", alias="SEINFRA_OCR")
     cookie_seguro: bool = Field(True, alias="SEINFRA_COOKIE_SEGURO")
 
     @field_validator("embed_dim")

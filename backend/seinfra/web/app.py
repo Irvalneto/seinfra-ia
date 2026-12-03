@@ -1,13 +1,15 @@
 """API FastAPI da IA do Controle Interno: login, conversas com respostas em SSE, normas, documentos e auditoria."""
 
+import hashlib
 import json
 import logging
+from contextlib import asynccontextmanager
 from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from datetime import date
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
 
@@ -62,14 +64,42 @@ def _fabrica_padrao(settings: Settings) -> Callable:
     return lambda conn: Agente(llm, harness, conn, embedder, settings)
 
 
+def _processador_padrao(settings: Settings):
+    from ..agente.llm import GeminiLLM, criar_cliente_gemini
+    from ..busca.embeddings import GeminiEmbedder
+    from ..ocr import criar_ocr
+    from ..processos.processador import Processador
+
+    cliente = criar_cliente_gemini(settings)
+    return Processador(lambda: connect(settings.database_url), settings, lambda: criar_ocr(settings, cliente),
+                       GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
+                       GeminiLLM(cliente, reserva=settings.modelo_reserva or None), settings.chat_model)
+
+
 def _sse(tipo: str, dados: dict) -> str:
     return f"event: {tipo}\ndata: {json.dumps(dados, ensure_ascii=False, default=str)}\n\n"
 
 
-def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None = None) -> FastAPI:
+def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None = None, processador=None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="IA do Controle Interno — SEINFRA/Belém")
-    estado = {"fabrica": fabrica_agente}
+    estado = {"fabrica": fabrica_agente, "processador": processador, "iniciado": False}
+
+    def obter_processador():
+        if estado["processador"] is None:
+            estado["processador"] = _processador_padrao(settings)
+        if not estado["iniciado"]:
+            estado["processador"].iniciar()
+            estado["iniciado"] = True
+        return estado["processador"]
+
+    @asynccontextmanager
+    async def ciclo_de_vida(_app):
+        obter_processador()  # retoma documentos que ficaram pela metade
+        yield
+        if estado["iniciado"]:
+            estado["processador"].parar()
+
+    app = FastAPI(title="IA do Controle Interno — SEINFRA/Belém", lifespan=ciclo_de_vida)
 
     with connect(settings.database_url) as c:
         aplicar_schema(c)
@@ -144,15 +174,21 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
 
     @app.delete("/api/conversas/{conversa_id}", status_code=204)
     def apagar(conversa_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        conversa_do_usuario(conn, usuario, conversa_id)
+        apagados = repo.apagar_documentos_da_conversa(conn, usuario["id"], conversa_id)  # LGPD: anexos vão junto
+        for d in apagados:
+            (settings.uploads_dir / f"{d['id']}.{d['tipo']}").unlink(missing_ok=True)
         if not repo.apagar_conversa(conn, usuario["id"], conversa_id):
             raise HTTPException(404, "Conversa não encontrada.")
-        repo.registrar_auditoria(conn, usuario["id"], "conversa_apagada", detalhe={"conversa_id": conversa_id})
+        repo.registrar_auditoria(conn, usuario["id"], "conversa_apagada",
+                                 detalhe={"conversa_id": conversa_id, "documentos_apagados": [d["id"] for d in apagados]})
         return Response(status_code=204)
 
     @app.post("/api/conversas/{conversa_id}/mensagens")
     def perguntar(conversa_id: int, dados: NovaMensagem, usuario=Depends(usuario_atual), conn=Depends(conexao)):
         conversa_do_usuario(conn, usuario, conversa_id)
         historico = [(m["papel"], m["conteudo"]) for m in repo.mensagens(conn, conversa_id)]
+        documentos = repo.documentos_da_conversa(conn, usuario["id"], conversa_id)
         repo.adicionar_mensagem(conn, conversa_id, "usuario", dados.texto, modo=dados.modo)
         repo.definir_titulo_se_padrao(conn, conversa_id, dados.texto)
         criar_agente = fabrica()
@@ -162,7 +198,7 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             with connect(settings.database_url) as c:
                 try:
                     agente = criar_agente(c)
-                    for ev in agente.responder(dados.texto, historico, dados.modo):
+                    for ev in agente.responder(dados.texto, historico, dados.modo, documentos=documentos):
                         if isinstance(ev, EventoFim):
                             yield from _finalizar(c, ev)
                         yield _sse(ev.tipo, asdict(ev))
@@ -183,13 +219,74 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
                 yield _sse("documento", {"id": did, "tipo": d["tipo"], "titulo": d["titulo"],
                                          "url": f"/api/documentos/{did}", "avisos": d.get("avisos", [])})
             repo.registrar_auditoria(
-                c, usuario["id"], "pergunta", [x["norma_id"] for x in fim.citacoes],
+                c, usuario["id"], "pergunta", [x["norma_id"] for x in fim.citacoes if "norma_id" in x],
                 {"conversa_id": conversa_id, "modo": dados.modo, "completa": fim.completa,
                  "n_citacoes": len(fim.citacoes), "n_avisos": len(fim.avisos)},
             )
 
         return StreamingResponse(fluxo(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    # ---- processos enviados ----
+    def documento_do_usuario(conn, usuario: dict, documento_id: int) -> dict:
+        d = repo.obter_documento_enviado(conn, usuario["id"], documento_id)
+        if d is None:
+            raise HTTPException(404, "Documento não encontrado.")
+        return d
+
+    @app.post("/api/conversas/{conversa_id}/documentos", status_code=201)
+    def enviar_documento(conversa_id: int, arquivo: UploadFile = File(...), usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        from ..processos.extracao import ArquivoInvalido, validar_arquivo
+
+        conversa_do_usuario(conn, usuario, conversa_id)
+        limite = settings.max_upload_mb * 2**20
+        conteudo = arquivo.file.read(limite + 1)  # nunca lê mais que o limite na memória
+        if len(conteudo) > limite:
+            raise HTTPException(413, f"O arquivo passa do limite de {settings.max_upload_mb} MB.")
+        nome = (arquivo.filename or "documento").strip()[:200]
+        try:
+            tipo, paginas = validar_arquivo(conteudo, nome, limite, settings.max_paginas)
+        except ArquivoInvalido as e:
+            raise HTTPException(422, str(e))
+        doc = repo.criar_documento_enviado(conn, usuario["id"], conversa_id, nome, tipo, len(conteudo),
+                                           hashlib.sha256(conteudo).hexdigest(), paginas, settings.retencao_dias)
+        destino = settings.uploads_dir / f"{doc['id']}.{tipo}"
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            destino.write_bytes(conteudo)
+        except OSError:
+            repo.apagar_documento_enviado(conn, usuario["id"], doc["id"])
+            raise HTTPException(500, "Não foi possível guardar o arquivo. Tente de novo.")
+        repo.registrar_auditoria(conn, usuario["id"], "documento_enviado",
+                                 detalhe={"documento_id": doc["id"], "tipo": tipo, "paginas": paginas})
+        obter_processador().enfileirar(doc["id"])
+        return doc
+
+    @app.get("/api/conversas/{conversa_id}/documentos")
+    def documentos_conversa(conversa_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        conversa_do_usuario(conn, usuario, conversa_id)
+        return repo.documentos_da_conversa(conn, usuario["id"], conversa_id)
+
+    @app.get("/api/documentos-enviados/{documento_id}")
+    def documento_enviado(documento_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        return documento_do_usuario(conn, usuario, documento_id)
+
+    @app.delete("/api/documentos-enviados/{documento_id}", status_code=204)
+    def apagar_documento(documento_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        d = repo.apagar_documento_enviado(conn, usuario["id"], documento_id)
+        if d is None:
+            raise HTTPException(404, "Documento não encontrado.")
+        (settings.uploads_dir / f"{d['id']}.{d['tipo']}").unlink(missing_ok=True)
+        repo.registrar_auditoria(conn, usuario["id"], "documento_apagado", detalhe={"documento_id": documento_id})
+        return Response(status_code=204)
+
+    @app.post("/api/documentos-enviados/{documento_id}/reprocessar", status_code=202)
+    def reprocessar(documento_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        d = documento_do_usuario(conn, usuario, documento_id)
+        if d["status"] not in ("parcial", "erro"):
+            raise HTTPException(409, "O documento não precisa de reprocessamento.")
+        obter_processador().enfileirar_reprocessamento(documento_id)
+        return {"ok": True}
 
     @app.get("/api/documentos/{documento_id}")
     def documento(documento_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):

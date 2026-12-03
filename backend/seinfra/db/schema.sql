@@ -84,3 +84,20 @@ CREATE TABLE IF NOT EXISTS documentos_gerados (
   id bigserial PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   conversa_id bigint REFERENCES conversas(id) ON DELETE SET NULL, tipo text NOT NULL, titulo text NOT NULL,
   conteudo bytea NOT NULL, criado_em timestamptz NOT NULL DEFAULT now());
+
+-- ===== Processos enviados (Plano 3) =====
+CREATE TABLE IF NOT EXISTS documentos_enviados (
+  id bigserial PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  conversa_id bigint REFERENCES conversas(id) ON DELETE SET NULL, nome_original text NOT NULL,
+  tipo text NOT NULL CHECK (tipo IN ('pdf', 'docx')), tamanho_bytes bigint NOT NULL, sha256 text NOT NULL,
+  paginas_total int NOT NULL DEFAULT 0, paginas_processadas int NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'recebido'
+    CHECK (status IN ('recebido', 'processando', 'pronto', 'parcial', 'erro', 'expirado')),
+  erro text, sumario jsonb, criado_em timestamptz NOT NULL DEFAULT now(), expira_em timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS paginas_documento (
+  documento_id bigint NOT NULL REFERENCES documentos_enviados(id) ON DELETE CASCADE, numero int NOT NULL,
+  texto text NOT NULL,
+  origem text NOT NULL CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'pendente_ocr', 'vazia')),
+  tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', f_normalizar(texto))) STORED,
+  embedding vector(768), PRIMARY KEY (documento_id, numero));
+CREATE INDEX IF NOT EXISTS paginas_documento_tsv ON paginas_documento USING gin(tsv);

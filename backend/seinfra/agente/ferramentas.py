@@ -83,6 +83,8 @@ class ContextoFerramentas:
     harness: Harness
     lidos: dict[tuple[str, str | None], Resultado] = field(default_factory=dict)
     documentos: list[dict] = field(default_factory=list)
+    documentos_conversa: list[dict] = field(default_factory=list)  # processos anexados à conversa
+    paginas_lidas: set[tuple[int, int]] = field(default_factory=set)
 
 
 def _item(r: Resultado) -> dict:
@@ -147,12 +149,131 @@ def _gerar_documento(args: dict, ctx: ContextoFerramentas) -> dict:
     return {"ok": True, "aviso": "O documento será gerado ao final da resposta."}
 
 
+LIMITE_PAGINA = 3000  # por página nos resultados de busca
+LIMITE_LEITURA = 40_000  # por chamada de ler_paginas, dividido entre as páginas pedidas
+MARCA_CORTE = "… [página cortada: use ler_paginas só desta página para ler o resto]"
+
+DECLARACOES_PROCESSO: list[dict] = [
+    {
+        "name": "listar_documentos",
+        "description": "Lista os processos/documentos anexados a esta conversa, com status e número de páginas.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "sumario_do_processo",
+        "description": "Sumário das peças do processo (edital, contrato, aditivo, medição, ART…) e as páginas de cada uma.",
+        "parameters": {"type": "object", "properties": {"documento_id": {"type": "integer"}}, "required": ["documento_id"]},
+    },
+    {
+        "name": "buscar_no_processo",
+        "description": "Busca no texto do processo anexado as páginas relevantes para a consulta.",
+        "parameters": {
+            "type": "object",
+            "properties": {"documento_id": {"type": "integer"}, "consulta": {"type": "string"},
+                           "k": {"type": "integer", "description": "Quantidade de páginas (padrão 6, máximo 10)."}},
+            "required": ["documento_id", "consulta"],
+        },
+    },
+    {
+        "name": "ler_paginas",
+        "description": "Lê o texto integral de um intervalo de páginas do processo (no máximo 10 por vez).",
+        "parameters": {
+            "type": "object",
+            "properties": {"documento_id": {"type": "integer"}, "inicio": {"type": "integer"}, "fim": {"type": "integer"}},
+            "required": ["documento_id", "inicio", "fim"],
+        },
+    },
+]
+
+
+def declaracoes(ctx: ContextoFerramentas) -> list[dict]:
+    """Ferramentas do acervo sempre; as do processo só quando a conversa tem documentos anexados."""
+    return DECLARACOES + DECLARACOES_PROCESSO if ctx.documentos_conversa else list(DECLARACOES)
+
+
+def _documento(args: dict, ctx: ContextoFerramentas) -> tuple[dict | None, dict | None]:
+    """(documento, erro): só documentos desta conversa; expirado vira erro claro."""
+    try:
+        did = int(args.get("documento_id"))
+    except (TypeError, ValueError):
+        return None, {"erro": "Informe o documento_id (veja listar_documentos)."}
+    doc = next((d for d in ctx.documentos_conversa if d["id"] == did), None)
+    if doc is None:
+        return None, {"erro": "Documento não encontrado nesta conversa."}
+    if doc.get("expirado") or doc.get("status") == "expirado":
+        return None, {"erro": f"O documento {doc['nome_original']} expirou e foi apagado (retenção de 90 dias)."}
+    return doc, None
+
+
+def _com_aviso_de_andamento(doc: dict, resposta: dict) -> dict:
+    if doc["status"] in ("recebido", "processando"):
+        resposta["aviso"] = f"Processamento em andamento: {doc['paginas_processadas']} de {doc['paginas_total']} páginas."
+    return resposta
+
+
+def _paginas(ctx: ContextoFerramentas, trechos, limite: int = LIMITE_PAGINA) -> list[dict]:
+    itens = []
+    for t in trechos:
+        ctx.paginas_lidas.add((t.documento_id, t.numero))
+        texto = t.texto if len(t.texto) <= limite else t.texto[:limite] + MARCA_CORTE
+        if t.origem == "pendente_ocr":
+            texto = texto or "[página sem texto: aguardando OCR]"
+        itens.append({"documento_id": t.documento_id, "pagina": t.numero, "origem": t.origem, "texto": texto})
+    return itens
+
+
+def _listar_documentos(args: dict, ctx: ContextoFerramentas) -> dict:
+    return {"documentos": [{k: d[k] for k in ("id", "nome_original", "tipo", "status", "paginas_total", "paginas_processadas")}
+                           for d in ctx.documentos_conversa]}
+
+
+def _sumario_do_processo(args: dict, ctx: ContextoFerramentas) -> dict:
+    doc, erro = _documento(args, ctx)
+    if erro:
+        return erro
+    linha = ctx.conn.execute("SELECT sumario FROM documentos_enviados WHERE id = %s", (doc["id"],)).fetchone()
+    if not linha or not linha["sumario"]:
+        return {"erro": "Sumário indisponível; use buscar_no_processo."}
+    return _com_aviso_de_andamento(doc, {"sumario": linha["sumario"]})
+
+
+def _buscar_no_processo(args: dict, ctx: ContextoFerramentas) -> dict:
+    from ..processos.indice import buscar_no_processo
+
+    doc, erro = _documento(args, ctx)
+    if erro:
+        return erro
+    _exigir(args, "consulta")
+    k = max(1, min(int(args.get("k") or 6), 10))
+    return _com_aviso_de_andamento(doc, {"paginas": _paginas(ctx, buscar_no_processo(ctx.conn, ctx.embedder, doc["id"], args["consulta"], k))})
+
+
+def _ler_paginas(args: dict, ctx: ContextoFerramentas) -> dict:
+    from ..processos.indice import ler_paginas
+
+    doc, erro = _documento(args, ctx)
+    if erro:
+        return erro
+    _exigir(args, "inicio")
+    inicio = int(args["inicio"])
+    fim = int(args.get("fim") or inicio)
+    trechos = ler_paginas(ctx.conn, doc["id"], inicio, fim)
+    if not trechos:
+        return {"erro": f"Páginas {inicio}–{fim} não encontradas (o documento tem {doc['paginas_total']} páginas)."}
+    limite = max(LIMITE_PAGINA, LIMITE_LEITURA // len(trechos))
+    return _com_aviso_de_andamento(doc, {"paginas": _paginas(ctx, trechos, limite)})
+
+
 _EXECUTORES = {
     "buscar_normas": _buscar_normas,
     "ler_dispositivo": _ler_dispositivo,
     "listar_normas": _listar_normas,
     "carregar_skill": _carregar_skill,
     "gerar_documento": _gerar_documento,
+    "listar_documentos": _listar_documentos,
+    "sumario_do_processo": _sumario_do_processo,
+    "buscar_no_processo": _buscar_no_processo,
+    "ler_paginas": _ler_paginas,
 }
 
 
