@@ -1,3 +1,6 @@
+// Testes no fuso do usuário (Belém, UTC−3, sem horário de verão).
+process.env.TZ = "America/Belem";
+
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
