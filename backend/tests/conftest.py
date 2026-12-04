@@ -12,7 +12,10 @@ def db():
 
     conn = connect(url)
     aplicar_schema(conn)
-    conn.execute("TRUNCATE normas, dispositivos RESTART IDENTITY CASCADE")
+    conn.execute(
+        "TRUNCATE normas, dispositivos, usuarios, sessoes, tentativas_login, conversas, mensagens, "
+        "auditoria, documentos_gerados RESTART IDENTITY CASCADE"
+    )
     conn.commit()
     yield conn
     conn.rollback()

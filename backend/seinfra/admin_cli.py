@@ -1,0 +1,67 @@
+"""CLI de administração: seinfra-admin criar-usuario | avaliar-agente."""
+
+from pathlib import Path
+
+import typer
+import yaml
+
+from .config import Settings
+from .db.conn import aplicar_schema, connect
+
+app = typer.Typer(help="Administração da IA do Controle Interno da SEINFRA", no_args_is_help=True)
+
+
+@app.callback()
+def _principal() -> None:
+    """Comandos de administração."""
+
+
+@app.command("criar-usuario")
+def criar_usuario_cmd(email: str = typer.Option(..., "--email"), nome: str = typer.Option(..., "--nome")):
+    """Cria um usuário (a senha é pedida no terminal)."""
+    from .web.auth import criar_usuario
+
+    senha = typer.prompt("Senha", hide_input=True, confirmation_prompt=True)
+    conn = connect(Settings().database_url)
+    aplicar_schema(conn)
+    try:
+        uid = criar_usuario(conn, email, nome, senha)
+    except ValueError as e:
+        typer.echo(f"Erro: {e}")
+        raise typer.Exit(1)
+    typer.echo(f"Usuário criado: {email} (id {uid})")
+
+
+CORPUS_PADRAO = Path(__file__).resolve().parents[2] / "corpus"
+
+
+def _criar_agente(s: Settings, conn):
+    from .agente.agente import Agente
+    from .agente.harness import HARNESS_PADRAO, carregar_harness
+    from .agente.llm import GeminiLLM, criar_cliente_gemini
+    from .busca.embeddings import GeminiEmbedder
+
+    cliente = criar_cliente_gemini(s)
+    return Agente(GeminiLLM(cliente, reserva=s.modelo_reserva or None), carregar_harness(HARNESS_PADRAO), conn,
+                  GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s)
+
+
+@app.command("avaliar-agente")
+def avaliar_agente_cmd(
+    corpus: Path = typer.Option(CORPUS_PADRAO, "--corpus"),
+    limite: int | None = typer.Option(None, "--limite", help="Avalia só as N primeiras perguntas"),
+    espera_s: float = typer.Option(7.0, "--espera-s", help="Pausa entre perguntas (cota por minuto)"),
+):
+    """Roda o agente nas perguntas-gabarito e mede o acerto de citação."""
+    from .agente.avaliacao import avaliar_agente, relatorio_md
+
+    s = Settings()
+    perguntas = yaml.safe_load((corpus / "perguntas-gabarito.yaml").read_text(encoding="utf-8")) or []
+    conn = connect(s.database_url)
+    aplicar_schema(conn)
+    rel = avaliar_agente(_criar_agente(s, conn), perguntas[:limite] if limite else perguntas, espera_s)
+    destino = corpus / "_relatorios" / "avaliacao-agente.md"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(relatorio_md(rel), encoding="utf-8")
+    typer.echo(f"Acerto de citação: {rel.acertos_citacao:.0%} | citação não verificada: {rel.com_aviso_nao_verificada} "
+               f"| incompletas: {rel.incompletas} — relatório em {destino}")

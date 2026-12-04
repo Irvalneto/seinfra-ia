@@ -58,3 +58,29 @@ BEGIN
     CREATE INDEX IF NOT EXISTS dispositivos_tsv ON dispositivos USING gin(tsv);
   END IF;
 END $$;
+
+-- ===== Aplicação (Plano 2) =====
+CREATE TABLE IF NOT EXISTS usuarios (
+  id bigserial PRIMARY KEY, email text UNIQUE NOT NULL, nome text NOT NULL, senha_hash text NOT NULL,
+  admin bool NOT NULL DEFAULT true, criado_em timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS sessoes (
+  token_hash text PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  expira_em timestamptz NOT NULL);
+CREATE TABLE IF NOT EXISTS tentativas_login (
+  id bigserial PRIMARY KEY, email text NOT NULL, quando timestamptz NOT NULL DEFAULT now(), sucesso bool NOT NULL);
+CREATE INDEX IF NOT EXISTS tentativas_login_email_quando ON tentativas_login(email, quando);
+CREATE TABLE IF NOT EXISTS conversas (
+  id bigserial PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  titulo text NOT NULL, criada_em timestamptz NOT NULL DEFAULT now(), atualizada_em timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS mensagens (
+  id bigserial PRIMARY KEY, conversa_id bigint NOT NULL REFERENCES conversas(id) ON DELETE CASCADE,
+  papel text NOT NULL CHECK (papel IN ('usuario', 'assistente')), conteudo text NOT NULL,
+  citacoes jsonb NOT NULL DEFAULT '[]', avisos jsonb NOT NULL DEFAULT '[]', modo text,
+  criada_em timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS auditoria (
+  id bigserial PRIMARY KEY, usuario_id bigint, quando timestamptz NOT NULL DEFAULT now(), acao text NOT NULL,
+  normas_citadas text[] NOT NULL DEFAULT '{}', detalhe jsonb NOT NULL DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS documentos_gerados (
+  id bigserial PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+  conversa_id bigint REFERENCES conversas(id) ON DELETE SET NULL, tipo text NOT NULL, titulo text NOT NULL,
+  conteudo bytea NOT NULL, criado_em timestamptz NOT NULL DEFAULT now());
