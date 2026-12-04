@@ -1,0 +1,49 @@
+/* Anexar */
+.anexar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.botaoAnexar {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
+  border: 1px solid var(--fio); border-radius: 4px; font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+  transition: border-color var(--t-rapido) var(--curva);
+}
+.botaoAnexar:hover { border-color: var(--tinta-2); }
+.botaoAnexar:focus-within { outline: 2px solid var(--remissao); outline-offset: 2px; }
+.botaoAnexar[data-ocupado] { opacity: 0.6; cursor: progress; }
+.enviando { font-size: 0.8125rem; color: var(--tinta-2); }
+.erroEnvio { font-size: 0.8125rem; font-weight: 500; color: var(--erro); }
+
+/* Faixa de processos */
+.processos { width: 100%; max-width: calc(var(--leitura) + 32px); margin: 0 auto; padding: 4px 16px 0; }
+.processos > ul { list-style: none; padding: 0; margin: 0; border-bottom: 1px solid var(--fio); }
+.item { padding: 8px 0; }
+.item + .item { border-top: 1px solid var(--fio); }
+.linha { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+.nome { font-weight: 600; font-size: 0.875rem; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.situacao { font-size: 0.8125rem; color: var(--tinta-2); }
+.item[data-status="pronto"] .situacao { color: var(--ok); }
+.item[data-status="parcial"] .situacao, .item[data-status="erro"] .situacao { color: var(--erro); }
+.acoesItem { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.acao { height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--remissao); font-weight: 600; font-size: 0.8125rem; }
+.acao:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+.remover { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; color: var(--tinta-2); }
+.remover:hover { color: var(--erro); }
+.barra { margin-top: 6px; height: 2px; background: var(--fio); }
+.barra span { display: block; height: 100%; background: var(--remissao); transition: width var(--t-estado) var(--curva); }
+.confirmar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8125rem; }
+.confirmar p { flex-basis: 100%; }
+.perigo { height: 28px; padding: 0 10px; border: 1px solid var(--erro); border-radius: 4px; background: var(--erro); color: var(--papel); font-weight: 600; font-size: 0.8125rem; }
+.pecas { margin-top: 8px; font-size: 0.8125rem; }
+.pecas ol { margin: 0; padding-left: 1.4em; }
+.pecas li { padding: 3px 0; }
+.peca { margin-right: 8px; }
+.folhas { white-space: nowrap; color: var(--tinta-2); }
+.folha { border: 0; background: none; padding: 0; color: var(--remissao); font-weight: 600; font-size: inherit; }
+.folha:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+.vazio { color: var(--tinta-2); }
+
+/* Arrastar e soltar */
+.soltar {
+  position: absolute; inset: 8px; z-index: 5; display: grid; place-items: center;
+  border: 1px dashed var(--remissao); border-radius: 6px;
+  background: color-mix(in srgb, var(--papel) 92%, var(--remissao));
+  font-weight: 600; color: var(--remissao); pointer-events: none;
+}
