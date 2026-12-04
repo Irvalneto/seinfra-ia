@@ -6,8 +6,11 @@
   background: var(--papel);
   border-bottom: 1px solid var(--fio);
 }
-.casa { font-weight: 600; font-size: 0.875rem; white-space: nowrap; color: var(--tinta); text-decoration: none; }
-.navegacao { display: flex; gap: 4px; height: 100%; }
+.casa {
+  font-weight: 600; font-size: 0.875rem; white-space: nowrap; color: var(--tinta); text-decoration: none;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.navegacao { display: flex; gap: 4px; height: 100%; flex: none; }
 .navegacao a {
   display: flex; align-items: center; padding: 0 10px; height: 100%;
   color: var(--tinta-2); text-decoration: none; font-size: 0.875rem;
@@ -15,7 +18,7 @@
 }
 .navegacao a:hover { color: var(--tinta); }
 .navegacao a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--tinta); font-weight: 600; }
-.usuario { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 0.8125rem; color: var(--tinta-2); min-width: 0; }
+.usuario { flex: none; margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 0.8125rem; color: var(--tinta-2); min-width: 0; }
 .usuario span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sair { border: 0; background: none; padding: 4px 0; color: var(--remissao); font-weight: 600; font-size: 0.8125rem; }
 .sair:hover { text-decoration: underline; text-underline-offset: 0.18em; }
@@ -55,7 +58,10 @@
   }
   .colunaConversas[data-aberto="true"] { transform: none; visibility: visible; transition: transform var(--t-estado) var(--curva); }
   .abrirConversas { display: inline-flex; }
+  .barra { gap: 12px; }
+  .navegacao { gap: 0; }
   .navegacao a { padding: 0 8px; }
+  .usuario { min-width: 0; }
   .usuario span { display: none; }
 }
 
