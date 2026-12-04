@@ -60,6 +60,7 @@ describe("Painel", () => {
     expect(screen.getByText("TÍTULO III › CAPÍTULO VII")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ver na fonte/ })).toHaveAttribute("href", "https://planalto/14133");
     expect(screen.getByRole("heading", { name: /Art\. 125/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir no acervo" })).toHaveAttribute("href", "/acervo/lei-14133-2021?art=125");
   });
 
   it("norma revogada diz revogada por escrito, com a nota de vigência", async () => {

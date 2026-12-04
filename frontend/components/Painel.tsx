@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, ErroApi } from "@/lib/api";
 import { usePainel } from "@/lib/painel";
@@ -114,6 +115,7 @@ function DispositivoCitado({ citacao, titulo }: { citacao: CitacaoNorma; titulo:
         </div>
       )}
       <p className={s.acoes}>
+        <Link href={`/acervo/${encodeURIComponent(citacao.norma_id)}?art=${encodeURIComponent(citacao.artigo)}`}>Abrir no acervo</Link>
         <a href={base.fonte_url} target="_blank" rel="noopener noreferrer">
           Ver na fonte <Icone nome="externo" tamanho={14} />
         </a>
