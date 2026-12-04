@@ -1,0 +1,77 @@
+/* Pergunta: linha de título, sem balão */
+.pergunta { padding-top: 40px; }
+.pergunta:first-child { padding-top: 8px; }
+.meta { font-size: 0.75rem; color: var(--tinta-2); margin-bottom: 4px; }
+.pergunta h2 {
+  font-size: 1.125rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* Resposta: texto normativo */
+.resposta { margin-top: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--fio); padding-bottom: 32px; }
+.resposta:last-child { border-bottom: 0; }
+
+.etapa { font-size: 0.8125rem; color: var(--tinta-2); min-height: 1.5em; margin-bottom: 8px; }
+
+.corpo { overflow-wrap: anywhere; }
+.corpo > * + * { margin-top: 0.85em; }
+.corpo h1, .corpo h2, .corpo h3, .corpo h4 {
+  font-family: var(--texto); font-weight: 600; line-height: 1.3; margin-top: 1.4em; letter-spacing: -0.01em;
+}
+.corpo h1 { font-size: 1.375rem; }
+.corpo h2 { font-size: 1.25rem; }
+.corpo h3, .corpo h4 { font-size: 1.0625rem; }
+.corpo ul, .corpo ol { padding-left: 1.4em; }
+.corpo li + li { margin-top: 0.3em; }
+.corpo li::marker { color: var(--tinta-2); }
+.corpo blockquote {
+  margin: 0; padding: 0 0 0 1em; border-left: 1px solid var(--fio); color: var(--tinta-2);
+}
+.corpo strong { font-weight: 650; }
+.corpo code { font-family: var(--mono); font-size: 0.875em; background: var(--papel-2); padding: 0.1em 0.3em; border-radius: 3px; }
+.corpo pre { overflow-x: auto; background: var(--papel-2); padding: 12px; border-radius: 4px; }
+.corpo pre code { background: none; padding: 0; }
+.corpo hr { border: 0; border-top: 1px solid var(--fio); }
+.corpo del { color: var(--tinta-2); }
+
+.tabela { overflow-x: auto; max-width: 100%; }
+.tabela table {
+  border-collapse: collapse; font-family: var(--ui); font-size: 0.875rem; line-height: 1.45;
+  font-variant-numeric: tabular-nums; min-width: 100%;
+}
+.tabela th, .tabela td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--fio); }
+.tabela th { font-weight: 600; border-bottom-color: var(--tinta-2); white-space: nowrap; }
+
+.remissao { text-decoration-style: solid; text-decoration-color: color-mix(in srgb, var(--remissao) 45%, transparent); }
+.remissao:hover { text-decoration-color: var(--remissao); }
+
+/* Notas à margem */
+.nota {
+  display: flex; gap: 10px; align-items: flex-start;
+  margin-bottom: 12px; padding: 10px 14px 10px 12px;
+  background: var(--nota-fundo); border-left: 2px solid var(--nota-fio);
+  font-size: 0.875rem; line-height: 1.5; color: var(--tinta);
+}
+.nota svg { flex: none; margin-top: 2px; color: var(--nota-fio); }
+.nota[data-tom="erro"] { background: color-mix(in srgb, var(--erro) 10%, var(--papel)); border-left-color: var(--erro); }
+.nota[data-tom="erro"] svg { color: var(--erro); }
+
+/* Minutas */
+.minutas { list-style: none; padding: 0; margin: 20px 0 0; font-size: 0.875rem; }
+.minutas li { padding: 10px 0; border-top: 1px solid var(--fio); }
+.minutas a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.rotuloMinuta { color: var(--tinta-2); }
+.avisoMinuta { margin-top: 2px; font-size: 0.8125rem; color: var(--tinta-2); }
+
+/* Remissões ao fim da resposta */
+.citacoes { margin-top: 24px; }
+.citacoes h3 { font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); margin-bottom: 4px; }
+.citacoes ul { list-style: none; padding: 0; margin: 0; }
+.citacao {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%;
+  padding: 6px 0; border: 0; border-top: 1px solid var(--fio); background: none; text-align: left; font-size: 0.875rem;
+}
+.citacao:hover .rotulo { text-decoration: underline; text-underline-offset: 0.18em; }
+.rotulo { color: var(--remissao); font-weight: 600; white-space: nowrap; }
+.titulo { color: var(--tinta-2); min-width: 0; overflow-wrap: anywhere; }
+.revogada { font-size: 0.75rem; font-weight: 600; color: var(--erro); }
