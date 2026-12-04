@@ -15,8 +15,9 @@ from pydantic import BaseModel, field_validator
 
 from ..agente.agente import Agente, EventoFim
 from ..agente.documento import gerar_docx
-from ..busca.hibrida import ler_dispositivo, listar_normas
+from ..busca.hibrida import ler_dispositivo, listar_dispositivos, listar_normas, obter_norma
 from ..config import Settings
+from ..processos.indice import ler_paginas
 from ..db.conn import aplicar_schema, connect
 from . import repositorio as repo
 from .auth import MuitasTentativas, abrir_sessao, autenticar, fechar_sessao, usuario_da_sessao
@@ -288,6 +289,17 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
         obter_processador().enfileirar_reprocessamento(documento_id)
         return {"ok": True}
 
+    @app.get("/api/documentos-enviados/{documento_id}/paginas/{numero}")
+    def pagina_documento(documento_id: int, numero: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        d = documento_do_usuario(conn, usuario, documento_id)
+        if d["status"] == "expirado":
+            raise HTTPException(410, "O documento expirou e foi apagado.")
+        paginas = ler_paginas(conn, documento_id, numero, numero)
+        if not paginas:
+            raise HTTPException(404, "Página não encontrada.")
+        p = paginas[0]
+        return {"documento_id": documento_id, "numero": p.numero, "texto": p.texto, "origem": p.origem}
+
     @app.get("/api/documentos/{documento_id}")
     def documento(documento_id: int, usuario=Depends(usuario_atual), conn=Depends(conexao)):
         d = repo.obter_documento(conn, usuario["id"], documento_id)
@@ -299,6 +311,13 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
     @app.get("/api/normas")
     def normas(orgao: str | None = None, usuario=Depends(usuario_atual), conn=Depends(conexao)):
         return listar_normas(conn, orgao)
+
+    @app.get("/api/normas/{norma_id}")
+    def norma(norma_id: str, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        n = obter_norma(conn, norma_id)
+        if n is None:
+            raise HTTPException(404, "Norma não encontrada.")
+        return {**n, "dispositivos": listar_dispositivos(conn, norma_id)}
 
     @app.get("/api/normas/{norma_id}/dispositivos/{artigo}")
     def dispositivo(norma_id: str, artigo: str, usuario=Depends(usuario_atual), conn=Depends(conexao)):

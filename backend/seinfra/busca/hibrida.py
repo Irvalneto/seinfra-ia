@@ -105,6 +105,21 @@ def ler_dispositivo(conn: psycopg.Connection, norma_id: str, artigo: str) -> lis
     return [_resultado(l, 1.0, "referencia") for l in linhas]
 
 
+def obter_norma(conn: psycopg.Connection, norma_id: str) -> dict | None:
+    return conn.execute(
+        """SELECT id, titulo, tipo, numero, ano, orgao, ementa, situacao, nota_vigencia, fonte_url
+           FROM normas WHERE id = %s""", (norma_id,)).fetchone()
+
+
+def listar_dispositivos(conn: psycopg.Connection, norma_id: str) -> list[dict]:
+    """Um item por artigo, na ordem do texto (partes de um artigo longo viram um só)."""
+    return conn.execute(
+        """SELECT rotulo, artigo, hierarquia FROM (
+               SELECT DISTINCT ON (artigo) rotulo, artigo, hierarquia, ordem FROM dispositivos
+               WHERE norma_id = %s AND artigo IS NOT NULL ORDER BY artigo, ordem) a
+           ORDER BY ordem""", (norma_id,)).fetchall()
+
+
 def listar_normas(conn: psycopg.Connection, orgao: Orgao | None = None) -> list[dict]:
     sql = """SELECT id, titulo, tipo, numero, ano, orgao, ementa, situacao, nota_vigencia FROM normas"""
     params: list = []
