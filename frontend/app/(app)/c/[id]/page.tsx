@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useState } from "react";
+import { Compositor } from "@/components/Compositor";
 import { Conversas } from "@/components/Conversas";
 import { Icone } from "@/components/Icone";
 import { Leitura } from "@/components/Leitura";
@@ -46,6 +47,7 @@ function AreaConversa({ id }: { id: number }) {
         <div className={l.rolagem}>
           <Leitura conversa={conversa} aoAbrir={painel.abrir} />
         </div>
+        <Compositor conversaId={id} onEnviar={conversa.enviar} aoParar={conversa.parar} emAndamento={conversa.emAndamento} />
       </main>
       <Painel recentes={recentes} />
     </div>
