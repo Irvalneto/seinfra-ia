@@ -19,7 +19,7 @@
 .situacao[data-situacao="revogada"] { color: var(--erro); }
 .vigencia { margin-top: 4px; font-size: 0.8125rem; color: var(--tinta-2); }
 .trilha {
-  margin-top: 12px; font-family: var(--texto); font-size: 0.875rem; font-variant-caps: all-small-caps;
+  margin-top: 12px; font-family: var(--texto); font-size: 0.9375rem; font-variant-caps: all-small-caps;
   letter-spacing: 0.03em; color: var(--tinta-2); overflow-wrap: anywhere;
 }
 .origem { margin-top: 12px; font-size: 0.75rem; color: var(--tinta-2); }
