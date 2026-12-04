@@ -1,0 +1,564 @@
+# Manifesto do acervo normativo da IA do Controle Interno da SEINFRA/Belém.
+# Cada entrada declara uma norma e sua fonte. Rodar: uv run seinfra-corpus montar --leis-repo <clone ctresb/leis>
+# Normas de Belém entram como fonte arquivo_local (PDF em corpus/_entrada/) quando forem fornecidas.
+- id: cf-1988
+  titulo: Constituição da República Federativa do Brasil de 1988
+  tipo: Constituição
+  numero: '1988'
+  ano: 1988
+  orgao: União
+  ementa: Constituição Federal; arts. 31, 37 e 70 a 75 tratam de fiscalização e controle interno.
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - CF
+  - Constituição Federal
+  nomes_blocos: []
+  destino: uniao/cf-1988.md
+  fonte:
+    tipo: repo_leis
+    caminho: constituicao.md
+- id: lei-14133-2021
+  titulo: Lei nº 14.133, de 1º de abril de 2021
+  tipo: Lei
+  numero: '14133'
+  ano: 2021
+  orgao: União
+  ementa: Lei de Licitações e Contratos Administrativos.
+  situacao: vigente
+  nota_vigencia: Texto compilado do Planalto (cópia de 28/11/2026), com o texto revogado removido.
+  apelidos:
+  - Nova Lei de Licitações
+  - Lei de Licitações e Contratos
+  nomes_blocos: []
+  destino: uniao/lei-14133-2021.md
+  fonte:
+    tipo: arquivo_local
+    caminho: l14133.htm
+    url: https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2021/lei/l14133.htm
+    fim: Este texto não substitui o publicado
+- id: lei-4320-1964
+  titulo: Lei nº 4.320, de 17 de março de 1964
+  tipo: Lei
+  numero: '4320'
+  ano: 1964
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-4320-1964.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1964/lei-4320-1964-03-17.md
+- id: lcp-101-2000
+  titulo: Lei Complementar nº 101, de 4 de maio de 2000
+  tipo: Lei Complementar
+  numero: '101'
+  ano: 2000
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - LRF
+  - Lei de Responsabilidade Fiscal
+  nomes_blocos: []
+  destino: uniao/lcp-101-2000.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-complementares/2000/lcp-101-2000-05-04.md
+- id: lcp-131-2009
+  titulo: Lei Complementar nº 131, de 27 de maio de 2009
+  tipo: Lei Complementar
+  numero: '131'
+  ano: 2009
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Acrescenta dispositivos à LRF (transparência); o texto vigente está incorporado à LC 101/2000.
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lcp-131-2009.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-complementares/2009/lcp-131-2009-05-27.md
+- id: lei-8429-1992
+  titulo: Lei nº 8.429, de 2 de junho de 1992
+  tipo: Lei
+  numero: '8429'
+  ano: 1992
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Texto compilado com as alterações da Lei 14.230/2021.
+  apelidos:
+  - Lei de Improbidade Administrativa
+  - Lei de Improbidade
+  nomes_blocos: []
+  destino: uniao/lei-8429-1992.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1992/lei-8429-1992-06-02.md
+- id: lei-12846-2013
+  titulo: Lei nº 12.846, de 1º de agosto de 2013
+  tipo: Lei
+  numero: '12846'
+  ano: 2013
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - Lei Anticorrupção
+  nomes_blocos: []
+  destino: uniao/lei-12846-2013.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/2013/lei-12846-2013-08-01.md
+- id: lei-12527-2011
+  titulo: Lei nº 12.527, de 18 de novembro de 2011
+  tipo: Lei
+  numero: '12527'
+  ano: 2011
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - LAI
+  - Lei de Acesso à Informação
+  nomes_blocos: []
+  destino: uniao/lei-12527-2011.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/2011/lei-12527-2011-11-18.md
+- id: del-4657-1942
+  titulo: Decreto-Lei nº 4.657, de 4 de setembro de 1942
+  tipo: Decreto-Lei
+  numero: '4657'
+  ano: 1942
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Inclui os arts. 20 a 30 acrescidos pela Lei 13.655/2018.
+  apelidos:
+  - LINDB
+  - Lei de Introdução às Normas do Direito Brasileiro
+  nomes_blocos: []
+  destino: uniao/del-4657-1942.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/decretos-lei/1942/del-4657-1942-09-04.md
+- id: dec-7983-2013
+  titulo: Decreto nº 7.983, de 8 de abril de 2013
+  tipo: Decreto
+  numero: '7983'
+  ano: 2013
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Aplica-se a obras e serviços de engenharia contratados com recursos da União; referência técnica (SINAPI/SICRO) para os demais.
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/dec-7983-2013.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/decretos/2013/dec-7983-2013-04-08.md
+- id: lei-5194-1966
+  titulo: Lei nº 5.194, de 24 de dezembro de 1966
+  tipo: Lei
+  numero: '5194'
+  ano: 1966
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-5194-1966.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1966/lei-5194-1966-12-24.md
+- id: lei-6496-1977
+  titulo: Lei nº 6.496, de 7 de dezembro de 1977
+  tipo: Lei
+  numero: '6496'
+  ano: 1977
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-6496-1977.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1977/lei-6496-1977-12-07.md
+- id: lei-12378-2010
+  titulo: Lei nº 12.378, de 31 de dezembro de 2010
+  tipo: Lei
+  numero: '12378'
+  ano: 2010
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-12378-2010.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/2010/lei-12378-2010-12-31.md
+- id: lei-9784-1999
+  titulo: Lei nº 9.784, de 29 de janeiro de 1999
+  tipo: Lei
+  numero: '9784'
+  ano: 1999
+  orgao: União
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Lei federal; aplica-se a municípios de forma subsidiária, na falta de lei local de processo administrativo.
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-9784-1999.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1999/lei-9784-1999-01-29.md
+- id: lei-8666-1993
+  titulo: Lei nº 8.666, de 21 de junho de 1993
+  tipo: Lei
+  numero: '8666'
+  ano: 1993
+  orgao: União
+  ementa: ''
+  situacao: revogada
+  nota_vigencia: Revogada pela Lei 14.133/2021; aplica-se apenas a contratos firmados sob sua vigência.
+  apelidos: []
+  nomes_blocos: []
+  destino: uniao/lei-8666-1993.md
+  fonte:
+    tipo: repo_leis
+    caminho: federal/leis-ordinarias/1993/lei-8666-1993-06-21.md
+- id: ce-pa-1989
+  titulo: Constituição do Estado do Pará de 1989
+  tipo: Constituição
+  numero: '1989'
+  ano: 1989
+  orgao: Pará
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - Constituição do Pará
+  - Constituição Estadual
+  nomes_blocos:
+  - ADCT
+  destino: para/ce-pa-1989.md
+  fonte:
+    tipo: repo_leis
+    caminho: estaduais/PA/constituicao/1989/constituicao-pa.md
+- id: lc-pa-109-2016
+  titulo: Lei Complementar Estadual nº 109, de 27 de dezembro de 2016
+  tipo: Lei Complementar
+  numero: '109'
+  ano: 2016
+  orgao: Pará
+  ementa: Lei Orgânica do Tribunal de Contas dos Municípios do Estado do Pará.
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - Lei Orgânica do TCM
+  nomes_blocos: []
+  destino: para/lc-pa-109-2016.md
+  fonte:
+    tipo: repo_leis
+    caminho: estaduais/PA/leis-complementares/2016/lc-109-2016-lei109_2016_28561.md
+- id: ato-23-2020-tcmpa
+  titulo: Ato nº 23, de 17 de dezembro de 2020 — Regimento Interno do TCM-PA (consolidado com o Ato nº 24/2021)
+  tipo: Ato
+  numero: '23'
+  ano: 2020
+  orgao: TCM-PA
+  ementa: Regimento Interno do Tribunal de Contas dos Municípios do Estado do Pará.
+  situacao: parcialmente revogada
+  nota_vigencia: Texto consolidado com o Ato 24/2021. Dispositivos alterados ou revogados pelo Ato 25/2021 trazem nota própria; alterações posteriores a setembro/2021 não constam do acervo.
+  apelidos:
+  - Regimento Interno
+  nomes_blocos: []
+  destino: tcm-pa/ato-23-2020-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/UFbadEV650ViZkWU5kVWp1YrpVRZFzZ4JlMSV0UqpEaOZEcVZlVsNkYsJ1cW1GdTJFbKdkVrR2dWZFb5Zlbw5UVyI1RZBTOTJFMxonVrZ1VOtGcyllVkdlVVBzdTRlRXRGMah1VYRmdWZlTW5UVklmV6V0dZhFaWZlRsVjUXBHa
+    fim: ATO Nº 24, de 19 de maio de 2021
+    colunas: auto
+    inicio: ÍNDICE SISTEMÁTICO DO
+  notas_dispositivos:
+    '1': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 1: O inciso I, do art. 1º; Ato 25/2021, art. 2: Ficam acrescidos o §§ 1º-A, 1º-B e § 9º, do art. 1º; Ato 25/2021, art. 3: O
+      § 2º, do art. 1º. Consulte o Ato 25/2021 para a redação vigente.'
+    '250': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 4: Fica revogado o inciso III, do art. 250; Ato 25/2021, art. 5: Fica acrescido o parágrafo único, do art. 250. Consulte
+      o Ato 25/2021 para a redação vigente.'
+    '251': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 7: Ficam revogados os §§ 1º e 2º, bem como os incisos I a III, do art. 251; Ato 25/2021, art. 6: O caput , do art. 251. Consulte
+      o Ato 25/2021 para a redação vigente.'
+    '252': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 8: Fica revogado o art. 252. Consulte o Ato 25/2021 para a redação vigente.'
+    '335': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 9: O inciso IV, do art. 335. Consulte o Ato 25/2021 para a redação vigente.'
+    '359': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 10: O inciso III, do art. 359. Consulte o Ato 25/2021 para a redação vigente.'
+    '360': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 11: O inciso I, do art. 360. Consulte o Ato 25/2021 para a redação vigente.'
+    '363': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 12: O inciso I, do art. 363. Consulte o Ato 25/2021 para a redação vigente.'
+    '374': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 13: O § 6º, do art. 374. Consulte o Ato 25/2021 para a redação vigente.'
+    '432': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 14: O inciso I, do art. 432. Consulte o Ato 25/2021 para a redação vigente.'
+    '463': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 15: O caput , do art. 463. Consulte o Ato 25/2021 para a redação vigente.'
+    '484': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 16: O § 2º , do art. 484. Consulte o Ato 25/2021 para a redação vigente.'
+    '492': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 17: O inciso V, do art. 492. Consulte o Ato 25/2021 para a redação vigente.'
+    '502': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 18: O caput , do art. 502. Consulte o Ato 25/2021 para a redação vigente.'
+    '505': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 19: O caput , do art. 505. Consulte o Ato 25/2021 para a redação vigente.'
+    '510': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 20: O inciso III e o § 4º, do art. 510; Ato 25/2021, art. 21: Ficam acrescidos os incisos III-A e V e os §§ 5º e 6º, do art.
+      510. Consulte o Ato 25/2021 para a redação vigente.'
+    '540': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 23: O caput , do art. 540. Consulte o Ato 25/2021 para a redação vigente.'
+    '541': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 24: O caput , do art. 541. Consulte o Ato 25/2021 para a redação vigente.'
+    '542': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 25: Fica revogado o art. 542. Consulte o Ato 25/2021 para a redação vigente.'
+    '543': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 26: O caput , do art. 543. Consulte o Ato 25/2021 para a redação vigente.'
+    '544': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 27: O caput e o § 1º, do art. 544. Consulte o Ato 25/2021 para a redação vigente.'
+    '545': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 28: Fica acrescido o parágrafo único, do art. 545. Consulte o Ato 25/2021 para a redação vigente.'
+    '546': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 29: O art. 546; Ato 25/2021, art. 30: Fica acrescido o art. 546-A. Consulte o Ato 25/2021 para a redação vigente.'
+    '547': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 31: O caput do art. 547; Ato 25/2021, art. 32: Ficam revogados os incisos I e II, bem como os §§ 1º a 4º, caput do art. 547.
+      Consulte o Ato 25/2021 para a redação vigente.'
+    '548': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 33: O caput do art. 548. Consulte o Ato 25/2021 para a redação vigente.'
+    '588': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 34: O inciso IV, do art. 588. Consulte o Ato 25/2021 para a redação vigente.'
+    '604': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 35: O inciso I, do art. 604. Consulte o Ato 25/2021 para a redação vigente.'
+    '633': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 36: O art. 633. Consulte o Ato 25/2021 para a redação vigente.'
+    '711': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 37: O parágrafo único do art. 711. Consulte o Ato 25/2021 para a redação vigente.'
+    '713': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 38: O art. 713. Consulte o Ato 25/2021 para a redação vigente.'
+    '731': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 39: O inciso II, do art. 731. Consulte o Ato 25/2021 para a redação vigente.'
+    '734': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 40: O inciso II, do art. 734; Ato 25/2021, art. 41: Fica acrescido o parágrafo único, do art. 734. Consulte o Ato 25/2021
+      para a redação vigente.'
+    '743': 'Dispositivo modificado pelo Ato nº 25/2021/TCMPA — Ato 25/2021, art. 42: O parágrafo único do art. 743. Consulte o Ato 25/2021 para a redação vigente.'
+- id: ato-25-2021-tcmpa
+  titulo: Ato nº 25/2021 do TCM-PA — altera o Regimento Interno
+  tipo: Ato
+  numero: '25'
+  ano: 2021
+  orgao: TCM-PA
+  ementa: Altera, insere e revoga dispositivos dos Livros I e outros do Regimento Interno (Ato 23/2020).
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/ato-25-2021-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/klM4dVVwo0VWVkWhJWR1UlWFplaZVFcXRFWk9UYsJFWOVlVWJGRGhkWIh2USxGZydVb0dlUthXVU1GaDFGbWBlVsR2UjFjWGZFbsRjYXpEVWtmVP50awNnVs1UMWZFcIVWRkR1VEZFSXxGaH1UbGRzUWJ1VjJDa0Z1d
+    inicio: ATO Nº 25
+    colunas: auto
+  alteradora: true
+- id: in-05-2025-tcmpa
+  titulo: Instrução Normativa nº 05/2025/TCMPA, de 27 de novembro de 2025
+  tipo: Instrução Normativa
+  numero: '05'
+  ano: 2025
+  orgao: TCM-PA
+  ementa: Diretrizes obrigatórias para a implantação do sistema de controle interno na administração municipal.
+  situacao: vigente
+  nota_vigencia: Arts. 18, 23 e 24 com caput alterado pela IN 10/2025/TCMPA (prazos prorrogados); ver notas nos artigos.
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-05-2025-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://tcm.ioepa.com.br/diarios/2025/2025.12.10.DOE.pdf
+    paginas: 4-20
+    inicio: INSTRUÇÃO NORMATIVA Nº 05/2025/TCMPA, DE 27 DE NOVEMBRO
+    fim: GABINETE DA PRESIDÊNCIA
+    colunas: auto
+  notas_dispositivos:
+    '18': 'Caput alterado pela IN 10/2025/TCMPA (art. 1º): o prazo de envio ao TCMPA passou a ser até 30/04/2026.'
+    '23': 'Caput alterado pela IN 10/2025/TCMPA (art. 2º): o prazo para substituir chefes da UCCI não efetivos passou a ser até 01/01/2027.'
+    '24': 'Caput alterado pela IN 10/2025/TCMPA (art. 3º): o prazo para adequar as normas de organização do controle interno passou a ser até 30/06/2026.'
+- id: in-10-2025-tcmpa
+  titulo: Instrução Normativa nº 10/2025/TCMPA, de 22 de dezembro de 2025
+  tipo: Instrução Normativa
+  numero: '10'
+  ano: 2025
+  orgao: TCM-PA
+  ementa: Altera dispositivos da Instrução Normativa nº 05/2025/TCMPA.
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-10-2025-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://tcm.ioepa.com.br/diarios/2025/2025.12.24.DOE.pdf
+    paginas: 2-3
+    inicio: INSTRUÇÃO NORMATIVA Nº 10/2025/TCMPA
+    fim: CONTROLADORIAS DE CONTROLE
+    colunas: auto
+  alteradora: true
+- id: in-06-2025-tcmpa
+  titulo: Instrução Normativa nº 06/2025/TCMPA, de 27 de novembro de 2025
+  tipo: Instrução Normativa
+  numero: '06'
+  ano: 2025
+  orgao: TCM-PA
+  ementa: Instituição, execução e fiscalização das emendas parlamentares impositivas municipais.
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-06-2025-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://tcm.ioepa.com.br/diarios/2025/2025.12.11.DOE.pdf
+    paginas: 8-26
+    inicio: INSTRUÇÃO NORMATIVA Nº 06/2025/TCMPA, DE 27 DE
+    fim: DECISÃO MONOCRÁTICA DA VICE-PRESIDÊNCIA (JUÍZO
+    colunas: auto
+- id: in-22-2021-tcmpa
+  titulo: Instrução Normativa nº 22/2021/TCMPA, de 10 de dezembro de 2021
+  tipo: Instrução Normativa
+  numero: '22'
+  ano: 2021
+  orgao: TCM-PA
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-22-2021-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/VZlU0clVadlVUZFSZVVOXZVMapXVsh2VjxmS0l1V0tmUtJ1VV1GeoR1MCJnVVp1VSVUNWdVb4ZFVxoFWWxGZXJFbapVZHFjUhhkUIRFWkZlUsR2MPZlVVJ1MohUVxcWMSFDcJJlaKhWZFFjNWZFaDJGbSNXVthnVXdFeXZVU
+    colunas: auto
+- id: ra-40-2017-tcmpa
+  titulo: Resolução Administrativa nº 40/2017/TCM-PA
+  tipo: Resolução Administrativa
+  numero: '40'
+  ano: 2017
+  orgao: TCM-PA
+  ementa: Institui o sistema informatizado de acompanhamento de obras e serviços de engenharia GEO-OBRAS/TCM-PA.
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos:
+  - GEO-Obras
+  nomes_blocos: []
+  destino: tcm-pa/ra-40-2017-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/EGMaFXVsp1USxGZ25kVWFmVuhGSaZkWwIVMwhXVqp0VhFjWHZlbW9mYWJ1bkZEZP1URVhnVuNWMWZFcXdFbWNlVVVTRZVlTH1UbGNjYwg2VWt2b4Z1R4dVYxo1VVpmRXVWRxMnVYt2dhJjVUZVb4ZFVxoFWWtGZXJlVaFzYEZkVXZ0b3lVU
+    inicio: RESOLUÇÃO ADMINISTRATIVA Nº 40/2017/TCM-PA
+    colunas: auto
+- id: res-11535-2014-tcmpa
+  titulo: Resolução nº 11.535, de 1º de julho de 2014 (consolidada)
+  tipo: Resolução
+  numero: '11535'
+  ano: 2014
+  orgao: TCM-PA
+  ementa: Cria o Portal dos Jurisdicionados e o Mural de Licitações.
+  situacao: parcialmente revogada
+  nota_vigencia: Arts. 5º a 14 e anexos revogados pela IN 22/2021/TCMPA, art. 15; Res. 11.832/2015 e Res. 29 e 43/2017 revogadas integralmente. A remessa ao Mural de Licitações e ao GEO-Obras é regida pela
+    IN 22/2021.
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/res-11535-2014-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/Y1VxM1YxAXRWxGbvJmVSNnVrpVaNZUW4l1V0dnUxA3VXxmWXZFVWhUWwQ2VN1mR0U1VwZ1VFpUdWVUNXJmRKdUVrpFWjBDcWdFWKNUYtZlVW1GeWVlRahVVsR2VSxmWZJlbwZVVwAXcWhkW3JmRKRlTVZVYkNDZ0RFbWNlYGZEWXtmWO5kVWZjVWx2QixmUQZVb0dlVsp0RWNjWHZlRSBzYGZlaWpnVIlFM4gnVWpFWWtmWXdVVJpnVtx2aWxWU
+    colunas: auto
+    fim: Plenário do Tribunal de Contas dos Municípios do Estado do Pará, em 01 de julho de 2014
+  notas_dispositivos:
+    '5': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '6': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '7': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '8': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '9': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '10': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '11': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '12': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '13': Revogado pela IN 22/2021/TCMPA, art. 15.
+    '14': Revogado pela IN 22/2021/TCMPA, art. 15.
+- id: res-43-2017-tcmpa
+  titulo: Resolução Administrativa nº 43/2017/TCM-PA, de 19 de dezembro de 2017
+  tipo: Resolução Administrativa
+  numero: '43'
+  ano: 2017
+  orgao: TCM-PA
+  ementa: Altera a Resolução 11.535/2014 (Mural de Licitações); Anexo III traz os documentos mínimos por modalidade.
+  situacao: revogada
+  nota_vigencia: Revogada integralmente pela IN 22/2021/TCMPA, art. 15. A remessa de contratações ao TCM-PA é regida pela IN 22/2021.
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/res-43-2017-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/QFbadFVWp1USxGZ25kVWFmVuhGSaZkWwIVMwhXVtFzVjFjWHZlbGtkYGp0bkZEZP1URVhnVuNWMWZFcXdFbWNlVVVTRZVlTH1UbGNjYwg2VWt2b4Z1R4dVYxo1VVpmRXVWRxMnVYt2dhJjVUZVb4ZFVxoFWW5GaWJlVaFzYEZkVXZ0b3lVU
+    inicio: RESOLUÇÃO ADMINISTRATIVA Nº 43/2017/TCM-PA
+    colunas: auto
+  alteradora: true
+- id: in-02-2019-tcmpa
+  titulo: Instrução Normativa nº 02/2019/TCMPA, de 16 de dezembro de 2019
+  tipo: Instrução Normativa
+  numero: '02'
+  ano: 2019
+  orgao: TCM-PA
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: Alterada pela IN 19/2020/TCMPA (norma própria).
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-02-2019-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/QYwoUVURlRSJmRaRlTWZlWjtmWFlVMnhnUyIVRTpmSo1kM4llVWp1SSxmVzZ1aWlmVsp0RWtmTLZlVslnUuBnTV1mUHlFM5MlUwEjeWtmWXNWVwJXWW50VWVFN3ZlaGhWYzIEdWZkWhZFbKZVYFpVaTBDcXVlboZVZsJVWSxmUoJGSCRnVsx2cWxWV
+    inicio: INSTRUÇÃO NORMATIVA
+    colunas: auto
+- id: in-19-2020-tcmpa
+  titulo: Instrução Normativa nº 19/2020/TCMPA
+  tipo: Instrução Normativa
+  numero: '19'
+  ano: 2020
+  orgao: TCM-PA
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-19-2020-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/kVVKVEVYhmUiZkWU5kVWp1YrpVRZFzZ4JlMSV0UqpEaNJzZ6ZlVktkUsZ1cWtmVpZFbKdkVrR3ShFjWHJlbw5UVyI1RZBTOTJFMxo3VrJ1VjVFcyllVOdlVVRzdWpmRoF2MCh1Vsp1dWdlTWFWRaF2UxA3VVpmVSFGbShUVrRGa
+    inicio: 'RESOLVE:'
+    colunas: auto
+  alteradora: true
+- id: in-01-2020-tcmpa
+  titulo: Instrução Normativa nº 01/2020/TCMPA, de 19 de março de 2020
+  tipo: Instrução Normativa
+  numero: '01'
+  ano: 2020
+  orgao: TCM-PA
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-01-2020-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/VZlU6dVb09kVXh2RZVVOXZVMapXVsh2VjxmS0l1V0FmYGlVeVVlWYNmeWJnVrp1RltWMUZVb4ZFV6ZkVVtGZXJlVapVZHFjUhhkUIRFVadlUsR2MPZlVVJ1MohUVxcWMSFDcFJlaKhWZFFjNWZFZLJmRSJ3YHVjVXdFeXZVU
+    colunas: auto
+- id: in-11-2021-tcmpa
+  titulo: Instrução Normativa nº 11/2021/TCMPA, de 28 de abril de 2021
+  tipo: Instrução Normativa
+  numero: '11'
+  ano: 2021
+  orgao: TCM-PA
+  ementa: ''
+  situacao: vigente
+  nota_vigencia: ''
+  apelidos: []
+  nomes_blocos: []
+  destino: tcm-pa/in-11-2021-tcmpa.md
+  fonte:
+    tipo: url_pdf
+    url: https://www.tcmpa.tc.br/doe/publicacao/arquivo/oVMkNjVWJ1TWxGczZVV5cUTtZENRRlTXRmRJpXVXxGMN1mU0I1V4dVV6ZlVX5mShZ1VOZVVthnVTBDcXVlaG5UYsZVWR1WNVFGMKVUWrp1UidkVEN2RxYlUspVRaZkWwIVMwhnVsR2UjFjWGZFbsRjYWZFVWxmVO10axMnVs1UMWZFcXdFbWpmVXJ1RZh1b4J1VKpnUtB3VkVkWxl1VodlVW1kMiRkROZlMSJ3VWdGeNdkUU1UVkpGVxoESUhlTXJFbaplWFRmTWBDcVV1Z
+    colunas: auto
