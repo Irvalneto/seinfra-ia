@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "e2e": "playwright test --grep-invert @vivo",
+    "e2e": "playwright test --grep-invert \"@vivo|@capturas\"",
+    "capturas": "playwright test --grep @capturas",
     "e2e:vivo": "playwright test --grep @vivo"
   },
   "dependencies": {

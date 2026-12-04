@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ErroApi } from "@/lib/api";
 import type { Dispositivo, Norma, NormaCompleta } from "@/lib/tipos";
 import { Icone } from "./Icone";
+import { TextoDispositivo } from "./TextoDispositivo";
 import { Nota } from "./Nota";
 import s from "./acervo.module.css";
 
@@ -114,10 +115,10 @@ export function LeitorNorma({ normaId }: { normaId: string }) {
     <div className={s.leitor}>
       <p className={s.volta}><Link href="/acervo">← Voltar ao acervo</Link></p>
       <header className={s.cabecaNorma}>
-        <p className={s.orgao}>{norma.orgao} · {norma.tipo}</p>
         <h1>{norma.titulo}</h1>
         <p className={s.ementaNorma}>{norma.ementa}</p>
         <p className={s.vigenciaLinha}>
+          <span>{norma.orgao} · {norma.tipo}</span>
           <Situacao situacao={norma.situacao} />
           {norma.nota_vigencia && <span>{norma.nota_vigencia}</span>}
           <a href={norma.fonte_url} target="_blank" rel="noopener noreferrer">Ver na fonte <Icone nome="externo" tamanho={14} /></a>
@@ -145,7 +146,7 @@ export function LeitorNorma({ normaId }: { normaId: string }) {
           {erroTexto && <Nota tom="erro">{erroTexto}</Nota>}
           {texto?.art === art && (
             <div className="texto">
-              {texto.partes.map((p) => <p key={p.parte}>{p.texto}</p>)}
+              {texto.partes.map((p) => <TextoDispositivo key={p.parte} texto={p.texto} />)}
             </div>
           )}
           {!art && <p className={s.estado}>Esta norma não tem artigos indexados.</p>}

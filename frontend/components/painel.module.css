@@ -15,10 +15,15 @@
 .titulo { font-family: var(--texto); font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.015em; outline: none; }
 .titulo s { text-decoration-thickness: 1px; }
 .norma { margin-top: 4px; font-weight: 600; font-size: 0.875rem; overflow-wrap: anywhere; }
-.situacao { display: inline-block; margin-top: 8px; font-size: 0.75rem; font-weight: 600; color: var(--ok); }
+.situacao { display: inline-block; margin-top: 8px; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); }
 .situacao[data-situacao="revogada"] { color: var(--erro); }
 .vigencia { margin-top: 4px; font-size: 0.8125rem; color: var(--tinta-2); }
-.trilha { margin-top: 12px; font-size: 0.75rem; color: var(--tinta-2); overflow-wrap: anywhere; }
+.trilha {
+  margin-top: 12px; font-family: var(--texto); font-size: 0.875rem; font-variant-caps: all-small-caps;
+  letter-spacing: 0.03em; color: var(--tinta-2); overflow-wrap: anywhere;
+}
+.origem { margin-top: 12px; font-size: 0.75rem; color: var(--tinta-2); }
+.textoNorma strong { font-weight: 650; }
 .carregando { margin-top: 16px; font-size: 0.875rem; color: var(--tinta-2); }
 
 .textoNorma, .textoFolha { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fio); font-size: 1rem; overflow-wrap: anywhere; }

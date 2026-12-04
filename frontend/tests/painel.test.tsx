@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { paragrafo } from "./paragrafo";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Painel } from "@/components/Painel";
@@ -54,8 +55,9 @@ describe("Painel", () => {
   it("abre o dispositivo citado com texto, situação, trilha e fonte", async () => {
     const u = montar(c125);
     await u.click(screen.getByText("origem"));
-    expect(await screen.findByText("Art. 125. Nas alterações unilaterais…")).toBeInTheDocument();
-    expect(screen.getByText("§ 1º Continuação.")).toBeInTheDocument();
+    expect(await screen.findByText(paragrafo("Art. 125. Nas alterações unilaterais…"))).toBeInTheDocument();
+    expect(screen.getByText(paragrafo("§ 1º Continuação."))).toBeInTheDocument();
+    expect(screen.getByText("Art. 125.").tagName).toBe("STRONG");
     expect(screen.getByText("vigente")).toBeInTheDocument();
     expect(screen.getByText("TÍTULO III › CAPÍTULO VII")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Ver na fonte/ })).toHaveAttribute("href", "https://planalto/14133");
@@ -90,14 +92,14 @@ describe("Painel", () => {
     const u = montar("lista", [c125, c65]);
     await u.click(screen.getByText("origem"));
     await u.click(screen.getByRole("button", { name: /Art\. 65/ }));
-    expect(await screen.findByText("Art. 65. Os contratos…")).toBeInTheDocument();
+    expect(await screen.findByText(paragrafo("Art. 65. Os contratos…"))).toBeInTheDocument();
   });
 
   it("Esc fecha e devolve o foco ao link de origem", async () => {
     const u = montar(c125);
     const origem = screen.getByText("origem");
     await u.click(origem);
-    await screen.findByText("Art. 125. Nas alterações unilaterais…");
+    await screen.findByText(paragrafo("Art. 125. Nas alterações unilaterais…"));
     expect(screen.getByRole("complementary")).toHaveAttribute("data-aberto", "true");
     await u.keyboard("{Escape}");
     expect(screen.getByRole("complementary")).toHaveAttribute("data-aberto", "false");

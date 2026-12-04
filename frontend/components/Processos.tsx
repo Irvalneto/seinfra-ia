@@ -78,7 +78,7 @@ function Item({ doc, processos }: { doc: DocumentoEnviado; processos: Estado }) 
       {emCurso && (
         <div className={s.barra} role="progressbar" aria-label={`Processamento de ${doc.nome_original}`}
           aria-valuemin={0} aria-valuemax={doc.paginas_total} aria-valuenow={doc.paginas_processadas}>
-          <span style={{ width: `${doc.paginas_total ? (100 * doc.paginas_processadas) / doc.paginas_total : 0}%` }} />
+          <span style={{ transform: `scaleX(${doc.paginas_total ? doc.paginas_processadas / doc.paginas_total : 0})` }} />
         </div>
       )}
       {confirmar && (

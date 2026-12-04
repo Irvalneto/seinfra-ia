@@ -11,7 +11,7 @@ export function BarraSuperior() {
   const naConsulta = !caminho.startsWith("/acervo");
   return (
     <header className={s.barra}>
-      <Link href="/" className={s.casa}>Controle Interno · SEINFRA</Link>
+      <Link href="/" className={s.casa}>Controle Interno<span className={s.sufixo}> · SEINFRA</span></Link>
       <nav className={s.navegacao} aria-label="Seções">
         <Link href="/" aria-current={naConsulta ? "page" : undefined}>Consulta</Link>
         <Link href="/acervo" aria-current={naConsulta ? undefined : "page"}>Acervo</Link>

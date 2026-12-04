@@ -6,6 +6,7 @@ import { api, ErroApi } from "@/lib/api";
 import { usePainel } from "@/lib/painel";
 import { ehCitacaoNorma, type Citacao, type CitacaoNorma, type CitacaoPagina, type Dispositivo, type PaginaProcesso } from "@/lib/tipos";
 import { Icone } from "./Icone";
+import { TextoDispositivo } from "./TextoDispositivo";
 import { Nota } from "./Nota";
 import s from "./painel.module.css";
 import a from "./area.module.css";
@@ -111,7 +112,7 @@ function DispositivoCitado({ citacao, titulo }: { citacao: CitacaoNorma; titulo:
       {carga.estado === "erro" && <Nota tom="erro">{carga.mensagem}</Nota>}
       {partes.length > 0 && (
         <div className={`texto ${s.textoNorma}`}>
-          {partes.map((p) => <p key={p.parte}>{p.texto}</p>)}
+          {partes.map((p) => <TextoDispositivo key={p.parte} texto={p.texto} />)}
         </div>
       )}
       <p className={s.acoes}>
@@ -130,7 +131,7 @@ function FolhaCitada({ citacao, titulo }: { citacao: CitacaoPagina; titulo: Reac
     <article>
       <h2 ref={titulo} tabIndex={-1} className={s.titulo}>fls. {citacao.pagina}</h2>
       <p className={s.norma}>{citacao.nome}</p>
-      {carga.estado === "ok" && <p className={s.trilha}>Texto da página: {ORIGEM[carga.dados.origem] ?? carga.dados.origem}</p>}
+      {carga.estado === "ok" && <p className={s.origem}>Texto da página: {ORIGEM[carga.dados.origem] ?? carga.dados.origem}</p>}
       {carga.estado === "carregando" && <p className={s.carregando}>Carregando a página…</p>}
       {carga.estado === "erro" && <Nota tom="erro">{carga.mensagem}</Nota>}
       {carga.estado === "ok" && <div className={`texto ${s.textoFolha}`}>{carga.dados.texto || "Página sem texto."}</div>}

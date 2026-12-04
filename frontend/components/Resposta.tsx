@@ -21,11 +21,11 @@ export function Pergunta({ mensagem }: { mensagem: Mensagem }) {
   const quando = isNaN(hora.getTime()) ? "" : `${formatarData(mensagem.criada_em)}, ${hora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
   return (
     <header className={s.pergunta}>
+      <h2>{mensagem.conteudo}</h2>
       <p className={s.meta}>
         {mensagem.modo ? NOME_MODO[mensagem.modo] : "Consulta"}
         {quando && <> · <time dateTime={mensagem.criada_em}>{quando}</time></>}
       </p>
-      <h2>{mensagem.conteudo}</h2>
     </header>
   );
 }

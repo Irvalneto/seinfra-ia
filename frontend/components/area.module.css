@@ -39,7 +39,6 @@
   .area { grid-template-columns: 260px minmax(0, 1fr); }
   .colunaPainel {
     position: fixed; z-index: 30; top: 48px; right: 0; bottom: 0; width: min(420px, 100vw);
-    box-shadow: -12px 0 32px -12px rgb(0 0 0 / 0.25);
     transform: translateX(100%); visibility: hidden;
     transition: transform var(--t-estado) var(--curva), visibility 0s linear var(--t-estado);
   }
@@ -52,13 +51,14 @@
   .colunaConversas {
     position: fixed; z-index: 30; top: 48px; left: 0; bottom: 0; width: min(320px, 88vw);
     background: var(--papel);
-    box-shadow: 12px 0 32px -12px rgb(0 0 0 / 0.25);
+    border-right: 1px solid var(--fio);
     transform: translateX(-100%); visibility: hidden;
     transition: transform var(--t-estado) var(--curva), visibility 0s linear var(--t-estado);
   }
   .colunaConversas[data-aberto="true"] { transform: none; visibility: visible; transition: transform var(--t-estado) var(--curva); }
   .abrirConversas { display: inline-flex; }
   .barra { gap: 12px; }
+  .sufixo { display: none; }
   .navegacao { gap: 0; }
   .navegacao a { padding: 0 8px; }
   .usuario { min-width: 0; }
@@ -88,10 +88,11 @@
 .linha { display: flex; align-items: center; border-radius: 4px; }
 .linha:hover { background: var(--papel-2); }
 .link {
-  flex: 1; min-width: 0; padding: 7px 10px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1; min-width: 0; padding: 6px 10px; line-height: 1.35;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere;
   color: var(--tinta); text-decoration: none; font-size: 0.875rem;
-  border-left: 2px solid transparent;
+  border-left: 1px solid transparent;
 }
 .link[aria-current="page"] { font-weight: 600; border-left-color: var(--tinta); }
 .apagar {

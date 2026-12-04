@@ -19,7 +19,6 @@
 .linha { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
 .nome { font-weight: 600; font-size: 0.875rem; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .situacao { font-size: 0.8125rem; color: var(--tinta-2); }
-.item[data-status="pronto"] .situacao { color: var(--ok); }
 .item[data-status="parcial"] .situacao, .item[data-status="erro"] .situacao { color: var(--erro); }
 .acoesItem { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .acao { height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--remissao); font-weight: 600; font-size: 0.8125rem; }
@@ -27,7 +26,7 @@
 .remover { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 4px; background: none; color: var(--tinta-2); }
 .remover:hover { color: var(--erro); }
 .barra { margin-top: 6px; height: 2px; background: var(--fio); }
-.barra span { display: block; height: 100%; background: var(--remissao); transition: width var(--t-estado) var(--curva); }
+.barra span { display: block; height: 100%; background: var(--remissao); transform-origin: left; transition: transform var(--t-estado) var(--curva); }
 .confirmar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 0.8125rem; }
 .confirmar p { flex-basis: 100%; }
 .perigo { height: 28px; padding: 0 10px; border: 1px solid var(--erro); border-radius: 4px; background: var(--erro); color: var(--papel); font-weight: 600; font-size: 0.8125rem; }

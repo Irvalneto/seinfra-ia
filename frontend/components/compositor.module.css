@@ -1,5 +1,6 @@
 .compositor {
-  width: 100%; max-width: calc(var(--leitura) + 32px); margin: 0 auto; padding: 8px 16px 16px;
+  width: 100%; max-width: calc(var(--leitura) + 32px); margin: 0 auto; padding: 10px 16px 16px;
+  border-top: 1px solid var(--fio);
 }
 .modos { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .familias { display: flex; gap: 2px; }

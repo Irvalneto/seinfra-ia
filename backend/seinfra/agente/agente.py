@@ -149,7 +149,8 @@ class Agente:
                 citadas.append(lido)
         for r in citadas:
             if r.situacao != "vigente":
-                avisos.append(f"{r.rotulo} da {r.norma_titulo}: {r.situacao} — {r.nota_vigencia}".rstrip(" —"))
+                avisos.append(f"{r.rotulo} da {r.norma_titulo} — {r.nota_vigencia}" if r.nota_vigencia
+                              else f"{r.rotulo} da {r.norma_titulo}: {r.situacao}.")
         citacoes = [_citacao(r) for r in citadas]
         if ctx.documentos_conversa:
             paginas_cit, avisos_pag = self._paginas_citadas(texto, ctx)

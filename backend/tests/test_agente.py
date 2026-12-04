@@ -82,7 +82,9 @@ def test_norma_revogada_citada_gera_aviso_de_vigencia(agente):
     modelo = ModeloFalso([_pedir("ler_dispositivo", norma_id="lei-8666-1993", artigo="65"),
                           _texto("Para contratos antigos, vale o art. 65 da Lei 8.666.")])
     fim = list(agente(modelo).responder("x", []))[-1]
-    assert any("revogada" in a and "Revogada pela Lei 14.133/2021" in a for a in fim.avisos)
+    aviso = next(a for a in fim.avisos if "8.666" in a)
+    assert aviso == ("Art. 65 da Lei nº 8.666, de 21 de junho de 1993 — Revogada pela Lei 14.133/2021; "
+                     "aplica-se apenas a contratos firmados sob sua vigência.")  # a situação não se repete
 
 
 def test_parecer_usa_modelo_pro_skill_e_termina_com_aviso_de_minuta(agente):

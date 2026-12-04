@@ -1,15 +1,15 @@
 /* Pergunta: linha de título, sem balão */
 .pergunta { padding-top: 40px; }
 .pergunta:first-child { padding-top: 8px; }
-.meta { font-size: 0.75rem; color: var(--tinta-2); margin-bottom: 4px; }
+.meta { font-size: 0.75rem; color: var(--tinta-2); margin-top: 4px; }
 .pergunta h2 {
-  font-size: 1.125rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em;
+  font-family: var(--texto); font-size: 1.25rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
 /* Resposta: texto normativo */
 .resposta { margin-top: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--fio); padding-bottom: 32px; }
-.resposta:last-child { border-bottom: 0; }
+.resposta:last-of-type { border-bottom: 0; }
 
 .etapa { font-size: 0.8125rem; color: var(--tinta-2); min-height: 1.5em; margin-bottom: 8px; }
 
@@ -42,14 +42,14 @@
 .tabela th, .tabela td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--fio); }
 .tabela th { font-weight: 600; border-bottom-color: var(--tinta-2); white-space: nowrap; }
 
-.remissao { text-decoration-style: solid; text-decoration-color: color-mix(in srgb, var(--remissao) 45%, transparent); }
+.remissao { white-space: nowrap; text-decoration-style: solid; text-decoration-color: color-mix(in srgb, var(--remissao) 45%, transparent); }
 .remissao:hover { text-decoration-color: var(--remissao); }
 
 /* Notas à margem */
 .nota {
   display: flex; gap: 10px; align-items: flex-start;
   margin-bottom: 12px; padding: 10px 14px 10px 12px;
-  background: var(--nota-fundo); border-left: 2px solid var(--nota-fio);
+  background: var(--nota-fundo); border-left: 1px solid var(--nota-fio);
   font-size: 0.875rem; line-height: 1.5; color: var(--tinta);
 }
 .nota svg { flex: none; margin-top: 2px; color: var(--nota-fio); }

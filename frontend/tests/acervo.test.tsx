@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import { paragrafo } from "./paragrafo";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nav, reiniciarNav } from "./navegacao";
@@ -62,7 +63,7 @@ describe("leitor de norma", () => {
   it("?art=125 abre direto o artigo", async () => {
     reiniciarNav("/acervo/lei-14133-2021", "art=125");
     render(<LeitorNorma normaId="lei-14133-2021" />);
-    expect(await screen.findByText("Art. 125. Nas alterações unilaterais…")).toBeInTheDocument();
+    expect(await screen.findByText(paragrafo("Art. 125. Nas alterações unilaterais…"))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Art. 125" })).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Lei nº 14.133");
     expect(screen.getByRole("link", { name: /Ver na fonte/ })).toHaveAttribute("href", "https://planalto/14133");
@@ -71,7 +72,8 @@ describe("leitor de norma", () => {
   it("sem art abre o primeiro e trocar de artigo atualiza o endereço", async () => {
     reiniciarNav("/acervo/lei-14133-2021");
     render(<LeitorNorma normaId="lei-14133-2021" />);
-    expect(await screen.findByText("Art. 6º Para os fins desta Lei…")).toBeInTheDocument();
+    expect(await screen.findByText(paragrafo("Art. 6º Para os fins desta Lei…"))).toBeInTheDocument();
+    expect(screen.getByText("Art. 6º").tagName).toBe("STRONG");
     await userEvent.click(screen.getByRole("link", { name: "Art. 125" }));
     expect(nav.replace).toHaveBeenCalledWith("/acervo/lei-14133-2021?art=125", { scroll: false });
   });
