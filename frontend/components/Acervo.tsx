@@ -104,7 +104,7 @@ export function LeitorNorma({ normaId }: { normaId: string }) {
     return (
       <div className={s.leitor}>
         <Nota tom="erro">{erro}</Nota>
-        <p><Link href="/acervo">← Voltar ao acervo</Link></p>
+        <p className={s.volta}><Link href="/acervo"><Icone nome="voltar" tamanho={16} />Voltar ao acervo</Link></p>
       </div>
     );
   }
@@ -113,7 +113,7 @@ export function LeitorNorma({ normaId }: { normaId: string }) {
   const atual = norma.dispositivos.find((d) => d.artigo === art);
   return (
     <div className={s.leitor}>
-      <p className={s.volta}><Link href="/acervo">← Voltar ao acervo</Link></p>
+      <p className={s.volta}><Link href="/acervo"><Icone nome="voltar" tamanho={16} />Voltar ao acervo</Link></p>
       <header className={s.cabecaNorma}>
         <h1>{norma.titulo}</h1>
         <p className={s.ementaNorma}>{norma.ementa}</p>

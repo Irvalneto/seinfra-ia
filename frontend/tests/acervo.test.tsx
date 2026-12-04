@@ -84,4 +84,12 @@ describe("leitor de norma", () => {
     expect(await screen.findByText("Norma não encontrada.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Voltar ao acervo/ })).toHaveAttribute("href", "/acervo");
   });
+
+  it("a volta ao acervo usa ícone desenhado, não seta de texto", async () => {
+    reiniciarNav("/acervo/lei-14133-2021", "art=125");
+    render(<LeitorNorma normaId="lei-14133-2021" />);
+    const volta = await screen.findByRole("link", { name: "Voltar ao acervo" });
+    expect(volta.textContent).toBe("Voltar ao acervo");
+    expect(volta.querySelector("svg")).not.toBeNull();
+  });
 });

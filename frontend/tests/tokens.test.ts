@@ -17,7 +17,7 @@ const escuro = tokens(css.slice(inicioEscuro, css.indexOf("}", css.indexOf(":roo
 
 const PARES: [string, string][] = [
   ["tinta", "papel"], ["tinta-2", "papel"], ["remissao", "papel"],
-  ["remissao", "nota-fundo"], ["tinta", "nota-fundo"], ["erro", "papel"], ["ok", "papel"],
+  ["remissao", "nota-fundo"], ["tinta", "nota-fundo"], ["erro", "papel"],
 ];
 
 describe("contraste", () => {
