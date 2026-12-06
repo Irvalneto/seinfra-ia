@@ -36,8 +36,23 @@ ERRO_LEITURA = "Não foi possível ler o PDF."
 ERRO_CONVERSAO = "Falha na conversão. Confira o arquivo e envie de novo."
 ERRO_INDEXACAO = "Não foi possível incluir no acervo agora. Tente aprovar de novo."
 SEM_ARTIGOS = "Nenhum artigo detectado"
-_DICA_OCR_CLI = "(use --ocr)"
-_DICA_OCR_WEB = "(envie de novo com a leitura de páginas escaneadas)"
+# O relatório do corpus fala com quem roda a linha de comando; na tela, as dicas apontam para os campos da ficha
+_DICAS_WEB = {
+    "(use --ocr)": "(envie de novo com a leitura de páginas escaneadas)",
+    "(texto em colunas? use colunas: auto)": '(texto em colunas? envie de novo marcando "Diário oficial em duas colunas")',
+    "Numeração reiniciada sem nome de bloco: defina 'nomes_blocos' no manifesto":
+        "A numeração dos artigos recomeça no meio do texto (anexo ou mais de uma norma no PDF?): "
+        "confira os dispositivos antes de aprovar",
+}
+
+
+def alertas_web(alertas: list[str]) -> list[str]:
+    saida = []
+    for a in alertas:
+        for cli, web in _DICAS_WEB.items():
+            a = a.replace(cli, web)
+        saida.append(a)
+    return saida
 _INICIO = 160
 
 
@@ -87,12 +102,17 @@ def _pdf(uploads_dir: Path, norma_id: str) -> Path:
     return uploads_dir / "normas" / f"{norma_id}.pdf"
 
 
-def _mudar(conn, norma_id: str, de: tuple[str, ...], para: str, **campos) -> bool:
-    """Transição de status só a partir dos estados esperados (evita processar duas vezes)."""
+def _mudar(conn, norma_id: str, de: tuple[str, ...], para: str, *, geracao=None, **campos) -> bool:
+    """Transição de status só a partir dos estados esperados (evita processar duas vezes).
+
+    `geracao` é o criado_em lido pelo trabalho em segundo plano: se a norma foi descartada e reenviada com o
+    mesmo id nesse meio-tempo, a linha é outra e o resultado atrasado não é gravado nela."""
     sets = ", ".join(f"{k} = %({k})s" for k in campos)
     sql = (f"UPDATE normas_enviadas SET status = %(para)s, atualizado_em = now(){', ' + sets if sets else ''} "
-           "WHERE id = %(id)s AND status = ANY(%(de)s)")
-    return conn.execute(sql, {"para": para, "id": norma_id, "de": list(de), **campos}).rowcount == 1
+           "WHERE id = %(id)s AND status = ANY(%(de)s)"
+           + (" AND criado_em = %(geracao)s" if geracao is not None else ""))
+    return conn.execute(sql, {"para": para, "id": norma_id, "de": list(de), "geracao": geracao,
+                              **campos}).rowcount == 1
 
 
 def registrar(conn, ficha: FichaNorma, pdf: bytes, nome: str, usuario_id: int | None, uploads_dir: Path) -> dict:
@@ -121,11 +141,12 @@ def registrar(conn, ficha: FichaNorma, pdf: bytes, nome: str, usuario_id: int | 
 
 
 def converter_enviada(conn, norma_id: str, uploads_dir: Path, ocr) -> None:
-    linha = conn.execute("SELECT ficha, status FROM normas_enviadas WHERE id = %s", (norma_id,)).fetchone()
+    linha = conn.execute("SELECT ficha, status, criado_em FROM normas_enviadas WHERE id = %s",
+                         (norma_id,)).fetchone()
     if linha is None or linha["status"] != "convertendo":
         conn.rollback()
         return
-    ficha = FichaNorma(**linha["ficha"])
+    ficha, geracao = FichaNorma(**linha["ficha"]), linha["criado_em"]
     try:
         import pymupdf
 
@@ -133,7 +154,7 @@ def converter_enviada(conn, norma_id: str, uploads_dir: Path, ocr) -> None:
         pymupdf.open(stream=conteudo, filetype="pdf").close()
     except Exception:  # noqa: BLE001 — arquivo ilegível vira mensagem fixa
         logger.exception("PDF ilegível na norma enviada %s", norma_id)
-        _mudar(conn, norma_id, ("convertendo",), "erro", erro=ERRO_LEITURA)
+        _mudar(conn, norma_id, ("convertendo",), "erro", geracao=geracao, erro=ERRO_LEITURA)
         conn.commit()
         return
     try:
@@ -143,14 +164,14 @@ def converter_enviada(conn, norma_id: str, uploads_dir: Path, ocr) -> None:
         relatorio = asdict(gerar_relatorio(norma_id, conv, dispositivos))
     except Exception:  # noqa: BLE001
         logger.exception("falha ao converter a norma enviada %s", norma_id)
-        _mudar(conn, norma_id, ("convertendo",), "erro", erro=ERRO_CONVERSAO)
+        _mudar(conn, norma_id, ("convertendo",), "erro", geracao=geracao, erro=ERRO_CONVERSAO)
         conn.commit()
         return
-    relatorio["alertas"] = [a.replace(_DICA_OCR_CLI, _DICA_OCR_WEB) for a in relatorio["alertas"]]
+    relatorio["alertas"] = alertas_web(relatorio["alertas"])
     dados_ficha = ficha.model_dump()
     if not dados_ficha["ementa"] and conv.ementa_detectada:
         dados_ficha["ementa"] = conv.ementa_detectada
-    _mudar(conn, norma_id, ("convertendo",), "aguardando_aprovacao", markdown=conv.markdown,
+    _mudar(conn, norma_id, ("convertendo",), "aguardando_aprovacao", geracao=geracao, markdown=conv.markdown,
            relatorio=Jsonb(relatorio), ficha=Jsonb(dados_ficha), erro=None,
            dispositivos=Jsonb([{"rotulo": d.rotulo, "inicio": d.texto[:_INICIO]} for d in dispositivos]))
     conn.commit()
@@ -212,8 +233,9 @@ def descartar(conn, norma_id: str, uploads_dir: Path) -> None:
     if apagada is None:
         conn.rollback()
         raise EstadoInvalido(norma_id)
-    conn.commit()
+    # Apaga o PDF antes de liberar o id: um reenvio só consegue o id depois do commit, e o PDF dele fica
     _pdf(uploads_dir, norma_id).unlink(missing_ok=True)
+    conn.commit()
 
 
 class FilaNormas:

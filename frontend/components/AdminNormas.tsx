@@ -11,17 +11,21 @@ import s from "./admin.module.css";
 export function AdminNormas() {
   const [lista, setLista] = useState<ResumoNorma[] | null>(null);
   const [erro, setErro] = useState("");
+  // Conta cada consulta terminada, com ou sem sucesso: uma falha de rede também reagenda a próxima
+  const [rodada, setRodada] = useState(0);
 
   const carregar = useCallback(() => {
-    api.get<ResumoNorma[]>("/api/admin/normas").then(setLista,
-      (e) => setErro(e instanceof ErroApi ? e.message : "Não foi possível carregar as normas enviadas."));
+    api.get<ResumoNorma[]>("/api/admin/normas").then(
+      (x) => { setLista(x); setErro(""); },
+      (e) => setErro(e instanceof ErroApi ? e.message : "Não foi possível carregar as normas enviadas."))
+      .finally(() => setRodada((r) => r + 1));
   }, []);
   useEffect(carregar, [carregar]);
   useEffect(() => {
     if (!lista || !sondar(lista.map((n) => n.status))) return;
     const t = setTimeout(carregar, INTERVALO_SONDAGEM);
     return () => clearTimeout(t);
-  }, [lista, carregar]);
+  }, [lista, rodada, carregar]);
 
   return (
     <>

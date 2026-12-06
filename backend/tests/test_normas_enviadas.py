@@ -162,3 +162,45 @@ def test_markdown_completo_tem_frontmatter_e_corpo(db, tmp_path):
     id_ = convertida(db, tmp_path)
     md = markdown_completo(status(db, id_))
     assert md.startswith("---\nid: in-9-2026-tcmpa\n") and "orgao: TCM-PA" in md and "Art. 1º" in md
+
+
+def test_descartar_e_reenviar_durante_a_conversao_nao_mistura_as_versoes(db, tmp_path, monkeypatch):
+    """O trabalho atrasado do PDF descartado não pode gravar o resultado dele na norma reenviada."""
+    from seinfra.admin import normas as mod
+    from seinfra.db.conn import connect
+
+    pdf_a = pdf_com_textos(["Art. 1º Texto ERRADO da norma A.\n\nArt. 2º Vigência A."])
+    pdf_b = pdf_com_textos(["Art. 1º Texto CERTO da norma B.\n\nArt. 2º Vigência B.\n\nArt. 3º Mais B."])
+    url = os.environ["SEINFRA_TEST_DATABASE_URL"]
+    registrar(db, ficha(titulo="A errada"), pdf_a, "a.pdf", None, tmp_path)
+    original = mod.converter
+
+    def converter_e_reenviar(*a, **k):
+        r = original(*a, **k)  # A já foi convertido; enquanto isso o admin descarta e reenvia B
+        with connect(url) as c2:
+            descartar(c2, "in-9-2026-tcmpa", tmp_path)
+            registrar(c2, ficha(titulo="B certa"), pdf_b, "b.pdf", None, tmp_path)
+        return r
+
+    monkeypatch.setattr(mod, "converter", converter_e_reenviar)
+    converter_enviada(db, "in-9-2026-tcmpa", tmp_path, None)  # trabalho atrasado de A
+    monkeypatch.setattr(mod, "converter", original)
+    assert status(db, "in-9-2026-tcmpa")["status"] == "convertendo"  # B continua esperando a vez dele
+    converter_enviada(db, "in-9-2026-tcmpa", tmp_path, None)  # trabalho de B
+    linha = status(db, "in-9-2026-tcmpa")
+    assert linha["ficha"]["titulo"] == "B certa" and "CERTO" in linha["markdown"] and "ERRADO" not in linha["markdown"]
+    assert linha["relatorio"]["n_artigos"] == 3
+
+
+def test_alertas_do_relatorio_falam_a_lingua_da_tela_e_nao_da_linha_de_comando():
+    from seinfra.admin.normas import alertas_web
+
+    web = alertas_web(["Artigos fora de ordem: 3, 2 (texto em colunas? use colunas: auto)",
+                       "Páginas sem texto: 1, 2 (use --ocr)",
+                       "Numeração reiniciada sem nome de bloco: defina 'nomes_blocos' no manifesto",
+                       "Nenhum artigo detectado"])
+    assert not any(x in a for a in web for x in ("colunas: auto", "--ocr", "nomes_blocos", "manifesto"))
+    assert "Diário oficial em duas colunas" in web[0] and web[0].startswith("Artigos fora de ordem: 3, 2")
+    assert "leitura de páginas escaneadas" in web[1]
+    assert web[2].startswith("A numeração dos artigos recomeça")
+    assert web[3] == "Nenhum artigo detectado"

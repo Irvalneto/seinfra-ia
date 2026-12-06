@@ -18,15 +18,22 @@ export function RelatorioNorma({ id }: { id: string }) {
   const [ocupado, setOcupado] = useState(false);
   const caminho = `/api/admin/normas/${encodeURIComponent(id)}`;
 
+  // Erro de carga separado do erro das ações: some sozinho quando a próxima consulta dá certo
+  const [erroCarga, setErroCarga] = useState("");
+  const [rodada, setRodada] = useState(0);
+
   const carregar = useCallback(() => {
-    api.get<DetalheNorma>(caminho).then(setN, (e) => setErro(e instanceof ErroApi ? e.message : "Não foi possível carregar a norma."));
+    api.get<DetalheNorma>(caminho).then(
+      (x) => { setN(x); setErroCarga(""); },
+      (e) => setErroCarga(e instanceof ErroApi ? e.message : "Não foi possível carregar a norma."))
+      .finally(() => setRodada((r) => r + 1));
   }, [caminho]);
   useEffect(carregar, [carregar]);
   useEffect(() => {
     if (!n || !sondar([n.status])) return;
     const t = setTimeout(carregar, INTERVALO_SONDAGEM);
     return () => clearTimeout(t);
-  }, [n, carregar]);
+  }, [n, rodada, carregar]);
 
   async function aprovar() {
     setErro("");
@@ -51,7 +58,7 @@ export function RelatorioNorma({ id }: { id: string }) {
     }
   }
 
-  if (!n) return erro ? <p role="alert" className={s.erro}>{erro}</p> : null;
+  if (!n) return erroCarga ? <p role="alert" className={s.erro}>{erroCarga}</p> : null;
   const r = n.relatorio;
   const semArtigos = !!r?.alertas.includes(SEM_ARTIGOS);
   const conferivel = n.status === "aguardando_aprovacao" || n.status === "erro_cota";
@@ -107,7 +114,7 @@ export function RelatorioNorma({ id }: { id: string }) {
           </div>
         </div>
       )}
-      {erro && <p role="alert" className={s.erro}>{erro}</p>}
+      {(erro || erroCarga) && <p role="alert" className={s.erro}>{erro || erroCarga}</p>}
       {n.dispositivos && n.dispositivos.length > 0 && (
         <section className={s.secao} aria-labelledby="dispositivos">
           <h2 id="dispositivos">Dispositivos detectados ({n.dispositivos.length})</h2>

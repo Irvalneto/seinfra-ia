@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nav, reiniciarNav } from "./navegacao";
+import { AdminNormas } from "@/components/AdminNormas";
 import { NovaNorma } from "@/components/NovaNorma";
 import { RelatorioNorma } from "@/components/RelatorioNorma";
 import { api } from "@/lib/api";
@@ -120,5 +121,40 @@ describe("relatório da norma", () => {
     render(<RelatorioNorma id="in-9-2026-tcmpa" />);
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Descartar" })).toBeInTheDocument();
+  });
+});
+
+describe("acompanhamento", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("uma falha de rede no meio da conversão não para o acompanhamento do relatório", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const respostas = [resposta(200, { ...DETALHE, status: "convertendo", relatorio: null, dispositivos: null }),
+      resposta(502), resposta(200, DETALHE)];
+    vi.stubGlobal("fetch", vi.fn(async () => respostas.shift() ?? resposta(200, DETALHE)));
+    render(<RelatorioNorma id="in-9-2026-tcmpa" />);
+    expect(await screen.findByText("Convertendo…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText("Aguardando sua conferência")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("uma falha de rede não para o acompanhamento da lista", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const item = { id: "in-9-2026-tcmpa", titulo: "IN 9", orgao: "TCM-PA", erro: null,
+      criado_em: "2026-12-06T10:00:00Z", atualizado_em: "2026-12-06T10:01:00Z" };
+    const respostas = [resposta(200, [{ ...item, status: "convertendo" }]), resposta(502),
+      resposta(200, [{ ...item, status: "aguardando_aprovacao" }])];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url === "/api/admin/normas" ? (respostas.shift() ?? resposta(200, [])) : resposta(404)));
+    render(<AdminNormas />);
+    expect(await screen.findByText("Convertendo…")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await screen.findByText("Aguardando sua conferência")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

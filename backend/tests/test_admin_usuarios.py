@@ -180,3 +180,22 @@ def test_migracao_mantem_admin_dos_usuarios_existentes(db, ids):
     novo = db.execute("INSERT INTO usuarios (email, nome, senha_hash) VALUES ('m@x', 'M', 'h') RETURNING admin").fetchone()
     assert novo["admin"] is False
     db.rollback()
+
+
+def test_atualizacao_de_banco_antigo_deixa_so_o_primeiro_usuario_como_admin(db):
+    """Antes do Plano 7 todo usuário nascia com admin = true sem que isso valesse nada; ao ganhar a coluna
+    `ativo`, só o primeiro usuário (o criado na instalação) continua administrador."""
+    primeiro = criar_usuario(db, "primeiro@seinfra.br", "Primeiro", SENHA, admin=True)
+    segundo = criar_usuario(db, "segundo@seinfra.br", "Segundo", SENHA, admin=True)
+    db.execute("ALTER TABLE usuarios DROP COLUMN ativo")  # como o banco estava antes do Plano 7
+    db.execute("ALTER TABLE usuarios ALTER COLUMN admin SET DEFAULT true")
+    db.commit()
+    aplicar_schema(db)
+    adm = {l["id"]: l["admin"] for l in db.execute("SELECT id, admin FROM usuarios").fetchall()}
+    assert adm == {primeiro: True, segundo: False}
+    aplicar_schema(db)  # rodar de novo não mexe em quem foi promovido depois
+    db.execute("UPDATE usuarios SET admin = true WHERE id = %s", (segundo,))
+    db.commit()
+    aplicar_schema(db)
+    assert db.execute("SELECT admin FROM usuarios WHERE id = %s", (segundo,)).fetchone()["admin"] is True
+    db.rollback()

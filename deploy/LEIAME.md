@@ -73,6 +73,8 @@ cd /opt/seinfra-ia/deploy
 sudo ./atualizar.sh
 ```
 
+Na primeira atualização para a versão com a tela de administração, só o primeiro usuário cadastrado (o da instalação) continua administrador; os demais passam a usuários comuns. Se mais alguém precisar administrar, promova a pessoa em Administração → Usuários.
+
 **Ver se está tudo de pé:**
 
 ```bash

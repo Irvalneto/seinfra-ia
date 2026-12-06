@@ -63,9 +63,18 @@ END $$;
 CREATE TABLE IF NOT EXISTS usuarios (
   id bigserial PRIMARY KEY, email text UNIQUE NOT NULL, nome text NOT NULL, senha_hash text NOT NULL,
   admin bool NOT NULL DEFAULT false, criado_em timestamptz NOT NULL DEFAULT now());
--- Migração (Plano 7): contas desativáveis; contas novas não são admin por padrão (as existentes mantêm o valor)
-ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ativo bool NOT NULL DEFAULT true;
-ALTER TABLE usuarios ALTER COLUMN admin SET DEFAULT false;
+-- Migração (Plano 7): contas desativáveis e contas novas sem papel de admin. Antes daqui todo usuário nascia
+-- com admin = true sem que isso valesse nada; na primeira atualização só o primeiro usuário (o da instalação)
+-- continua administrador. Roda uma vez só: depois a coluna `ativo` existe e o bloco não faz nada.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_schema = current_schema() AND table_name = 'usuarios' AND column_name = 'ativo') THEN
+    ALTER TABLE usuarios ADD COLUMN ativo bool NOT NULL DEFAULT true;
+    ALTER TABLE usuarios ALTER COLUMN admin SET DEFAULT false;
+    UPDATE usuarios SET admin = (id = (SELECT min(id) FROM usuarios));
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS sessoes (
   token_hash text PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   expira_em timestamptz NOT NULL);
