@@ -76,3 +76,6 @@
   padding: 20px 16px;
 }
 .trocarSenha h2 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 12px; }
+
+/* Só para leitores de tela */
+.oculto { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
