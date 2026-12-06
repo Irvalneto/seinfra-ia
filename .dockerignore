@@ -1,0 +1,13 @@
+.git
+.superpowers
+**/node_modules
+**/.venv
+**/.next
+**/__pycache__
+**/.pytest_cache
+**/.env
+corpus/_originais
+dados
+frontend/test-results
+frontend/playwright-report
+deploy/.env
