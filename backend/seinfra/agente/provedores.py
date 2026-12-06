@@ -6,7 +6,7 @@ from typing import Literal
 from .llm import ModeloLLM
 
 _ROTULOS = {"gemini": "Gemini", "claude": "Claude"}
-_VARIAVEL_CHAVE = {"gemini": "GEMINI_API_KEY", "claude": "ANTHROPIC_API_KEY"}
+_VARIAVEL_CHAVE = {"gemini": "GEMINI_API_KEY", "claude": "ANTHROPIC_API_KEY (ou SEINFRA_ANTHROPIC_API_KEY)"}
 
 
 class ConfiguracaoInvalida(RuntimeError):
@@ -46,7 +46,7 @@ def validar_chaves(settings) -> None:
     if reserva in _ROTULOS and reserva != settings.provedor and not _chave(settings, reserva):
         raise ConfiguracaoInvalida(f"SEINFRA_PROVEDOR_RESERVA={reserva} exige {_VARIAVEL_CHAVE[reserva]}.")
     if settings.ocr == "claude" and not _chave(settings, "claude"):
-        raise ConfiguracaoInvalida("SEINFRA_OCR=claude exige ANTHROPIC_API_KEY.")
+        raise ConfiguracaoInvalida(f"SEINFRA_OCR=claude exige {_VARIAVEL_CHAVE['claude']}.")
 
 
 def _nome_reserva(settings) -> str | None:

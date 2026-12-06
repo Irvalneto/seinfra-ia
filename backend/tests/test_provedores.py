@@ -5,7 +5,7 @@ from seinfra.agente.llm import GeminiLLM
 from seinfra.agente.provedores import ConfiguracaoInvalida, Provedor, criar_provedores, validar_chaves
 from seinfra.config import Settings
 
-VARIAVEIS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SEINFRA_PROVEDOR", "SEINFRA_PROVEDOR_RESERVA", "SEINFRA_OCR",
+VARIAVEIS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SEINFRA_ANTHROPIC_API_KEY", "SEINFRA_PROVEDOR", "SEINFRA_PROVEDOR_RESERVA", "SEINFRA_OCR",
              "SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S")
 CLIENTES = {"cliente_gemini": object(), "cliente_claude": object()}
 
@@ -100,6 +100,18 @@ def test_timeout_aceita_nome_antigo_e_novo(config, monkeypatch):
     assert config(SEINFRA_GEMINI_TIMEOUT_S="30").llm_timeout_s == 30
     monkeypatch.delenv("SEINFRA_GEMINI_TIMEOUT_S")
     assert config(SEINFRA_LLM_TIMEOUT_S="45").llm_timeout_s == 45
+
+
+def test_chave_claude_aceita_nome_alternativo(config, monkeypatch):
+    # a sessão cloud do Claude Code não repassa ANTHROPIC_API_KEY aos comandos; o nome alternativo chega
+    assert config(SEINFRA_ANTHROPIC_API_KEY="alt").anthropic_api_key == "alt"
+    validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR="claude"))
+    assert config(ANTHROPIC_API_KEY="principal").anthropic_api_key == "principal"  # o nome padrão vence
+
+
+def test_sem_chave_claude_a_mensagem_cita_os_dois_nomes(config):
+    with pytest.raises(ConfiguracaoInvalida, match="SEINFRA_ANTHROPIC_API_KEY"):
+        validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR="claude"))
 
 
 def test_provedor_e_dataclass_simples():

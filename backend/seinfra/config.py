@@ -31,7 +31,9 @@ class Settings(BaseSettings):
     # provedor da conversa; a reserva vazia (automática) é o outro provedor quando a chave dele existe
     provedor: Literal["gemini", "claude"] = Field("gemini", alias="SEINFRA_PROVEDOR")
     provedor_reserva: Literal["gemini", "claude", "nenhum"] | None = Field(None, alias="SEINFRA_PROVEDOR_RESERVA")
-    anthropic_api_key: str | None = Field(None, alias="ANTHROPIC_API_KEY")
+    # SEINFRA_ANTHROPIC_API_KEY: nome alternativo para onde ANTHROPIC_API_KEY não chega (sessão cloud do Claude Code)
+    anthropic_api_key: str | None = Field(
+        None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "SEINFRA_ANTHROPIC_API_KEY"))
     claude_chat_model: str = Field("claude-opus-5-5", alias="SEINFRA_CLAUDE_CHAT_MODEL")
     claude_parecer_model: str = Field("claude-opus-5-5", alias="SEINFRA_CLAUDE_PARECER_MODEL")
     claude_ocr_model: str = Field("claude-opus-5-5", alias="SEINFRA_CLAUDE_OCR_MODEL")
