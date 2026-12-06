@@ -62,7 +62,10 @@ END $$;
 -- ===== Aplicação (Plano 2) =====
 CREATE TABLE IF NOT EXISTS usuarios (
   id bigserial PRIMARY KEY, email text UNIQUE NOT NULL, nome text NOT NULL, senha_hash text NOT NULL,
-  admin bool NOT NULL DEFAULT true, criado_em timestamptz NOT NULL DEFAULT now());
+  admin bool NOT NULL DEFAULT false, criado_em timestamptz NOT NULL DEFAULT now());
+-- Migração (Plano 7): contas desativáveis; contas novas não são admin por padrão (as existentes mantêm o valor)
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS ativo bool NOT NULL DEFAULT true;
+ALTER TABLE usuarios ALTER COLUMN admin SET DEFAULT false;
 CREATE TABLE IF NOT EXISTS sessoes (
   token_hash text PRIMARY KEY, usuario_id bigint NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
   expira_em timestamptz NOT NULL);

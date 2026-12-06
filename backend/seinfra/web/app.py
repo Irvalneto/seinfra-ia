@@ -20,7 +20,8 @@ from ..config import Settings
 from ..processos.indice import ler_paginas
 from ..db.conn import aplicar_schema, connect
 from . import repositorio as repo
-from .auth import MuitasTentativas, abrir_sessao, autenticar, fechar_sessao, usuario_da_sessao
+from . import usuarios as us
+from .auth import MuitasTentativas, abrir_sessao, autenticar, criar_usuario, fechar_sessao, usuario_da_sessao
 
 logger = logging.getLogger(__name__)
 COOKIE = "seinfra_sessao"
@@ -31,6 +32,31 @@ MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 class Login(BaseModel):
     email: str
     senha: str
+
+
+class NovoUsuario(BaseModel):
+    email: str
+    nome: str
+    senha: str
+    admin: bool = False
+
+
+class AlterarUsuario(BaseModel):
+    admin: bool | None = None
+    ativo: bool | None = None
+
+
+class NovaSenha(BaseModel):
+    senha: str
+
+
+class TrocaPropriaSenha(BaseModel):
+    atual: str
+    nova: str
+
+
+ERRO_PROPRIA_CONTA = "Você não pode alterar a sua própria conta aqui."
+ERRO_ULTIMO_ADMIN = "O sistema precisa de pelo menos um administrador ativo."
 
 
 class NovaConversa(BaseModel):
@@ -126,6 +152,11 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             raise HTTPException(401, "Faça login.")
         return usuario
 
+    def admin_atual(usuario=Depends(usuario_atual)) -> dict:
+        if not usuario["admin"]:
+            raise HTTPException(403, "Só administradores podem fazer isso.")
+        return usuario
+
     def conversa_do_usuario(conn, usuario: dict, conversa_id: int) -> dict:
         conversa = repo.obter_conversa(conn, usuario["id"], conversa_id)
         if conversa is None:
@@ -162,6 +193,57 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
     @app.get("/api/me")
     def me(usuario=Depends(usuario_atual)):
         return usuario
+
+    @app.post("/api/me/senha", status_code=204)
+    def trocar_minha_senha(dados: TrocaPropriaSenha, request: Request, usuario=Depends(usuario_atual),
+                           conn=Depends(conexao)):
+        try:
+            us.trocar_propria_senha(conn, usuario["id"], dados.atual, dados.nova, request.cookies.get(COOKIE))
+        except us.SenhaAtualErrada:
+            raise HTTPException(422, "A senha atual não confere.")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        repo.registrar_auditoria(conn, usuario["id"], "senha_propria_trocada")
+        return Response(status_code=204)
+
+    @app.get("/api/admin/usuarios")
+    def admin_usuarios(admin=Depends(admin_atual), conn=Depends(conexao)):
+        return us.listar(conn)
+
+    @app.post("/api/admin/usuarios", status_code=201)
+    def admin_criar_usuario(dados: NovoUsuario, admin=Depends(admin_atual), conn=Depends(conexao)):
+        try:
+            uid = criar_usuario(conn, dados.email, dados.nome, dados.senha, admin=dados.admin)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        repo.registrar_auditoria(conn, admin["id"], "usuario_criado", detalhe={"alvo_id": uid, "admin": dados.admin})
+        return us.obter(conn, uid)
+
+    @app.patch("/api/admin/usuarios/{usuario_id}")
+    def admin_alterar_usuario(usuario_id: int, dados: AlterarUsuario, admin=Depends(admin_atual),
+                              conn=Depends(conexao)):
+        try:
+            alterado = us.alterar(conn, admin["id"], usuario_id, admin=dados.admin, ativo=dados.ativo)
+        except us.UsuarioInexistente:
+            raise HTTPException(404, "Usuário não encontrado.")
+        except us.ProprioUsuario:
+            raise HTTPException(409, ERRO_PROPRIA_CONTA)
+        except us.UltimoAdmin:
+            raise HTTPException(409, ERRO_ULTIMO_ADMIN)
+        campos = {k: v for k, v in dados.model_dump().items() if v is not None}
+        repo.registrar_auditoria(conn, admin["id"], "usuario_alterado", detalhe={"alvo_id": usuario_id, "campos": campos})
+        return alterado
+
+    @app.post("/api/admin/usuarios/{usuario_id}/senha", status_code=204)
+    def admin_trocar_senha(usuario_id: int, dados: NovaSenha, admin=Depends(admin_atual), conn=Depends(conexao)):
+        try:
+            us.trocar_senha(conn, usuario_id, dados.senha)
+        except us.UsuarioInexistente:
+            raise HTTPException(404, "Usuário não encontrado.")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        repo.registrar_auditoria(conn, admin["id"], "senha_trocada", detalhe={"alvo_id": usuario_id})
+        return Response(status_code=204)
 
     @app.get("/api/conversas")
     def conversas(usuario=Depends(usuario_atual), conn=Depends(conexao)):
