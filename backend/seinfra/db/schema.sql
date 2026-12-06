@@ -117,3 +117,12 @@ BEGIN
       CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia'));
   END IF;
 END $$;
+
+-- ===== Normas enviadas pela administração (Plano 7) =====
+CREATE TABLE IF NOT EXISTS normas_enviadas (
+  id text PRIMARY KEY, ficha jsonb NOT NULL, nome_original text NOT NULL, sha256 text NOT NULL,
+  markdown text, relatorio jsonb, dispositivos jsonb,
+  status text NOT NULL DEFAULT 'convertendo'
+    CHECK (status IN ('convertendo', 'aguardando_aprovacao', 'erro', 'indexando', 'erro_cota', 'aprovada')),
+  erro text, enviado_por bigint REFERENCES usuarios(id) ON DELETE SET NULL,
+  criado_em timestamptz NOT NULL DEFAULT now(), atualizado_em timestamptz NOT NULL DEFAULT now());
