@@ -48,7 +48,7 @@ def _validos(itens, ultima_pagina: int) -> list[dict]:
 
 def gerar_sumario(llm: ModeloLLM, modelo: str, paginas: list[tuple[int, str]]) -> list[dict]:
     """Levanta ErroModelo se o modelo falhar; devolve [] se a resposta não for um JSON válido."""
-    texto = "".join(e.texto for e in llm.gerar(SISTEMA, [Turno("usuario", texto=_indice(paginas))], [], modelo)
+    texto = "".join(e.texto for e in llm.gerar(SISTEMA, [Turno("usuario", texto=_indice(paginas))], [], modelo, esforco="analise")
                     if isinstance(e, TextoParcial))
     bruto = re.sub(r"^```(?:json)?\s*|\s*```$", "", texto.strip())
     try:

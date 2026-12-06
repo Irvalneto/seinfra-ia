@@ -2,9 +2,9 @@ import pytest
 
 from types import SimpleNamespace
 
-from seinfra.agente.agente import Agente, aviso_vigencia
+from seinfra.agente.agente import Agente, aviso_vigencia, esforco_do_modo
 from seinfra.agente.harness import HARNESS_PADRAO, carregar_harness
-from seinfra.agente.llm import ChamadaFerramenta, ErroModelo, FimModelo, ModeloFalso, PedidoFerramenta, TextoParcial
+from seinfra.agente.llm import AvisoModelo, ChamadaFerramenta, ErroModelo, FimModelo, ModeloFalso, PedidoFerramenta, RodadaBruta, TextoParcial
 from seinfra.agente.textos import AVISO_MINUTA
 from seinfra.busca.embeddings import FakeEmbedder
 from seinfra.config import Settings
@@ -239,3 +239,111 @@ def test_intervalo_longo_de_folhas_nao_lidas_gera_um_aviso(agente_com_doc):
     ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=1, fim=3), _texto("Ver fls. 1 a 300.")])
     assert [a for a in ev[-1].avisos if "Página" in a] == [
         "Páginas 1 a 300 do processo citadas sem terem sido lidas por inteiro. Confira antes de usar."]
+
+
+def test_esforco_por_modo():
+    assert esforco_do_modo(None) == "consulta"
+    assert esforco_do_modo("consulta") == "consulta"
+    assert esforco_do_modo("analise") == "analise"
+    for m in ("parecer", "checklist", "nota_tecnica"):
+        assert esforco_do_modo(m) == "parecer"
+
+
+def test_agente_passa_esforco_e_guarda_rodada_bruta(agente):
+    modelo = ModeloFalso([[PedidoFerramenta(ChamadaFerramenta("listar_normas", {}, id="c1")), RodadaBruta(["bloco"]), FimModelo()],
+                          _texto("Resumo.")])
+    list(agente(modelo).responder("x", [], modo="checklist"))
+    assert modelo.chamadas[0]["esforco"] == "parecer"
+    turno_modelo = modelo.chamadas[1]["turnos"][-2]
+    assert turno_modelo.papel == "modelo" and turno_modelo.bruto == ["bloco"]
+
+
+def test_agente_com_provedor_usa_modelos_do_provedor(agente):
+    from seinfra.agente.provedores import Provedor
+    modelo = ModeloFalso([_texto("Resposta.")])
+    list(agente(Provedor("claude", modelo, "c-consulta", "c-parecer")).responder("x", [], modo="parecer"))
+    assert modelo.chamadas[0]["modelo"] == "c-parecer"
+    modelo2 = ModeloFalso([_texto("Resposta.")])
+    list(agente(Provedor("claude", modelo2, "c-consulta", "c-parecer")).responder("x", []))
+    assert modelo2.chamadas[0]["modelo"] == "c-consulta"
+
+
+# --- reserva entre provedores (Plano 5, Task 4) ---
+
+def _provedores(roteiro_principal, roteiro_reserva):
+    from seinfra.agente.provedores import Provedor
+    p = Provedor("gemini", ModeloFalso(roteiro_principal), "g-flash", "g-pro")
+    r = Provedor("claude", ModeloFalso(roteiro_reserva), "c-opus", "c-opus-p")
+    return p, r
+
+
+def _sobrecarga():
+    return ErroModelo("O Gemini não respondeu. Tente de novo.", True, sobrecarga=True)
+
+
+def test_sobrecarga_na_segunda_rodada_recomeca_na_reserva(agente):
+    from seinfra.agente.agente import AVISO_RESERVA_PROVEDOR
+    p, r = _provedores([_pedir("ler_dispositivo", norma_id="lei-14133-2021", artigo="125"), [_sobrecarga()]],
+                       [_pedir("ler_dispositivo", norma_id="lei-14133-2021", artigo="125"),
+                        _texto("O limite é de 25%, conforme o art. 125 da Lei 14.133.")])
+    ev = list(agente(p, reserva=r).responder("qual o limite?", []))
+    fim = ev[-1]
+    assert fim.completa and fim.resposta.startswith("O limite é de 25%")
+    aviso = AVISO_RESERVA_PROVEDOR.format(principal="Gemini", modelo_principal="g-flash", reserva="Claude",
+                                          modelo_reserva="c-opus")
+    assert aviso in fim.avisos and [c["artigo"] for c in fim.citacoes] == ["125"]
+    turnos = r.llm.chamadas[0]["turnos"]
+    assert [t.papel for t in turnos] == ["usuario"] and turnos[0].texto == "qual o limite?"
+    assert r.llm.chamadas[0]["modelo"] == "c-opus"
+
+
+def test_leituras_da_tentativa_descartada_nao_contam_para_citacoes(agente):
+    p, r = _provedores([_pedir("ler_dispositivo", norma_id="lei-14133-2021", artigo="125"), [_sobrecarga()]],
+                       [_texto("Conforme o art. 125 da Lei 14.133, o limite é 25%.")])
+    fim = list(agente(p, reserva=r).responder("x", []))[-1]
+    assert any("Citação não verificada no acervo: art. 125" in a for a in fim.avisos)
+
+
+def test_minuta_da_tentativa_descartada_nao_sai_duplicada(agente):
+    doc = dict(tipo="parecer", titulo="Parecer", conteudo_markdown="Minuta.")
+    p, r = _provedores([_pedir("gerar_documento", **doc), [_sobrecarga()]],
+                       [_pedir("gerar_documento", **doc), _texto("Segue a minuta.")])
+    fim = list(agente(p, reserva=r).responder("x", []))[-1]
+    assert len(fim.documentos) == 1
+
+
+def test_sem_troca_depois_de_texto_mostrado(agente):
+    p, r = _provedores([[TextoParcial("Começo"), _sobrecarga()]], [])
+    ev = list(agente(p, reserva=r).responder("x", []))
+    assert ev[-2].tipo == "erro" and ev[-1].completa is False and r.llm.chamadas == []
+
+
+def test_sem_troca_em_erro_que_nao_e_sobrecarga(agente):
+    p, r = _provedores([[ErroModelo("x", False)]], [])
+    ev = list(agente(p, reserva=r).responder("x", []))
+    assert ev[-2].mensagem == "x" and r.llm.chamadas == []
+
+
+def test_os_dois_falham_mostra_erro_da_reserva(agente):
+    erro_reserva = ErroModelo("O Claude não respondeu. Tente de novo.", True, sobrecarga=True)
+    p, r = _provedores([[_sobrecarga()]], [[erro_reserva]])
+    ev = list(agente(p, reserva=r).responder("x", []))
+    assert ev[-2].tipo == "erro" and ev[-2].mensagem == "O Claude não respondeu. Tente de novo."
+    assert ev[-1].completa is False
+
+
+def test_sem_reserva_comportamento_atual(agente):
+    p, _ = _provedores([[_sobrecarga()]], [])
+    ev = list(agente(p).responder("x", []))
+    assert ev[-2].mensagem == "O Gemini não respondeu. Tente de novo." and ev[-1].completa is False
+
+
+def test_aviso_de_modelo_da_tentativa_descartada_nao_fica(agente):
+    p, r = _provedores([[AvisoModelo("aviso do principal"), _sobrecarga()]], [_texto("Resposta.")])
+    fim = list(agente(p, reserva=r).responder("x", []))[-1]
+    assert "aviso do principal" not in fim.avisos
+
+
+def test_resposta_vazia_nao_culpa_o_gemini(agente):  # revisão final I5
+    ev = list(agente(ModeloFalso([[FimModelo()]])).responder("x", []))
+    assert ev[-2].tipo == "erro" and "Gemini" not in ev[-2].mensagem

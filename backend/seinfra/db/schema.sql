@@ -97,7 +97,20 @@ CREATE TABLE IF NOT EXISTS documentos_enviados (
 CREATE TABLE IF NOT EXISTS paginas_documento (
   documento_id bigint NOT NULL REFERENCES documentos_enviados(id) ON DELETE CASCADE, numero int NOT NULL,
   texto text NOT NULL,
-  origem text NOT NULL CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'pendente_ocr', 'vazia')),
+  origem text NOT NULL CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia')),
   tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', f_normalizar(texto))) STORED,
   embedding vector(768), PRIMARY KEY (documento_id, numero));
 CREATE INDEX IF NOT EXISTS paginas_documento_tsv ON paginas_documento USING gin(tsv);
+
+-- Migração (Plano 5): bancos criados antes do OCR pelo Claude não aceitam a origem 'ocr_claude'.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'paginas_documento_origem_check' AND pg_get_constraintdef(oid) LIKE '%ocr_claude%'
+  ) THEN
+    ALTER TABLE paginas_documento DROP CONSTRAINT IF EXISTS paginas_documento_origem_check;
+    ALTER TABLE paginas_documento ADD CONSTRAINT paginas_documento_origem_check
+      CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia'));
+  END IF;
+END $$;
