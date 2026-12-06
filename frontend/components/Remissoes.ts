@@ -13,9 +13,49 @@ const RE_NUM_ART = new RegExp(NUM_ART, "gu");
 
 const normalizarArtigo = (a: string) => a.toLowerCase().replace(/[º°]|o$/u, "").replace(/[^a-z0-9]/g, "");
 
-function alvoArtigo(numero: string, citacoes: Citacao[]): Alvo | null {
+// Norma nomeada logo depois da menção ("art. 1º da Lei nº 4.320", "arts. 1 e 2 da CF"). Mesma regra
+// do backend (busca/referencias.py, _liga_adiante): até 80 caracteres, sem fim de frase, terminando em "da/do/de…".
+const MAX_INTERVALO = 80;
+const RE_NORMA_NOMEADA = new RegExp(
+  String.raw`(?<![\p{L}\d])(lei complementar|lei|decreto(?:[- ]lei)?|instru[çc][ãa]o normativa|in|resolu[çc][ãa]o(?: administrativa)?|ato` +
+  String.raw`|constitui[çc][ãa]o(?: federal| da rep[úu]blica| do estado| estadual)?|cf|lrf|lindb|lai|adct|regimento interno|lei org[âa]nica)` +
+  String.raw`(?![\p{L}])\.?(?:\s+(?:federal|estadual|municipal|(?:do\s+)?tcm[-/ ]?pa))?\s*(?:n\s*[º°o]?\s*\.?\s*)?(\d{1,3}(?:\.\d{3})+|\d+)?`,
+  "iu",
+);
+const RE_ABREVIACOES = /(?<![\p{L}])(?:arts?\.|n\s*[º°o]\s*\.?|inc\.|c\/c)/giu;
+const RE_FIM_INTERVALO = /(?<![\p{L}])(?:d[aoe]s?|dest[ae]|nest[ae]|n[ao]s?)\s*$/iu;
+const RE_PROPRIA = /(?<![\p{L}])(?:dest[ae]|nest[ae])\s*$/iu;
+
+/** O que se sabe da norma nomeada depois da menção: nada, um teste por citação, ou "não dá para conferir". */
+type Nomeada = null | "incerta" | ((c: CitacaoNorma) => boolean);
+
+const semPontoDeMilhar = (t: string) => t.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1");
+
+function normaNomeada(depois: string): Nomeada {
+  const m = RE_NORMA_NOMEADA.exec(depois.slice(0, MAX_INTERVALO + 60));
+  if (!m || m.index > MAX_INTERVALO) return null;
+  const intervalo = depois.slice(0, m.index).replace(RE_ABREVIACOES, " ");
+  if (/[.;:!?]/.test(intervalo) || !RE_FIM_INTERVALO.test(intervalo)) return null;
+  const [, tipo, numero] = m;
+  if (numero) {
+    const re = new RegExp(String.raw`(?<!\d)${numero.replace(/\./g, "")}(?!\d)`);
+    return (c) => re.test(semPontoDeMilhar(c.norma_titulo));
+  }
+  if (RE_PROPRIA.test(intervalo)) return null; // "desta Lei": a norma de que o texto já fala
+  const t = tipo.toLowerCase();
+  if (t === "cf" || /^constitui[çc][ãa]o(?: federal| da rep[úu]blica)?$/u.test(t)) return (c) => /^Constitui[çc][ãa]o da Rep[úu]blica/u.test(c.norma_titulo);
+  if (/do estado|estadual/u.test(t)) return (c) => /^Constitui[çc][ãa]o do Estado/u.test(c.norma_titulo);
+  if (t === "lrf") return (c) => /Complementar n[º°o]?\s*101(?!\d)/u.test(semPontoDeMilhar(c.norma_titulo));
+  return "incerta";
+}
+
+function alvoArtigo(numero: string, citacoes: Citacao[], nomeada: Nomeada): Alvo | null {
   const n = normalizarArtigo(numero);
-  const achadas = citacoes.filter((c): c is CitacaoNorma => ehCitacaoNorma(c) && normalizarArtigo(c.artigo) === n);
+  let achadas = citacoes.filter((c): c is CitacaoNorma => ehCitacaoNorma(c) && normalizarArtigo(c.artigo) === n);
+  if (achadas.length === 0) return null;
+  // Norma nomeada que não dá para conferir: a lista, nunca uma norma que talvez seja outra.
+  if (nomeada === "incerta") return "lista";
+  if (nomeada) achadas = achadas.filter(nomeada);
   if (achadas.length === 0) return null;
   return new Set(achadas.map((c) => c.norma_id)).size === 1 ? achadas[0] : "lista";
 }
@@ -29,10 +69,11 @@ function alvoFolha(numero: string, citacoes: Citacao[]): Alvo | null {
 
 type Achado = { inicio: number; fim: number; trechos: Trecho[] };
 
-function achados(texto: string, re: RegExp, reNum: RegExp, alvo: (n: string) => Alvo | null): Achado[] {
+function achados(texto: string, re: RegExp, reNum: RegExp, alvoDe: (depois: string) => (n: string) => Alvo | null): Achado[] {
   const out: Achado[] = [];
   for (const m of texto.matchAll(re)) {
     const inicio = m.index!;
+    const alvo = alvoDe(texto.slice(inicio + m[0].length));
     const lista = m[3];
     const numeros = [...lista.matchAll(reNum)];
     if (numeros.length === 1) {
@@ -60,8 +101,11 @@ function achados(texto: string, re: RegExp, reNum: RegExp, alvo: (n: string) => 
 export function marcarRemissoes(texto: string, citacoes: Citacao[]): Trecho[] {
   if (citacoes.length === 0) return [{ tipo: "texto", texto }];
   const todos = [
-    ...achados(texto, RE_ART, RE_NUM_ART, (n) => alvoArtigo(n, citacoes)),
-    ...achados(texto, RE_FL, /\d+/g, (n) => alvoFolha(n, citacoes)),
+    ...achados(texto, RE_ART, RE_NUM_ART, (depois) => {
+      const nomeada = normaNomeada(depois);
+      return (n) => alvoArtigo(n, citacoes, nomeada);
+    }),
+    ...achados(texto, RE_FL, /\d+/g, () => (n) => alvoFolha(n, citacoes)),
   ].sort((a, b) => a.inicio - b.inicio);
   const out: Trecho[] = [];
   let pos = 0;

@@ -13,9 +13,20 @@ export function useSessao() {
   return useContext(Contexto);
 }
 
-/** Destino seguro depois do login: só caminhos internos. */
+const BASE_INTERNA = "http://interno.invalid";
+
+/**
+ * Destino seguro depois do login: só caminhos internos. Interpreta o endereço como o
+ * navegador faria (que descarta tab/CR/LF e troca "\\" por "/") e exige a mesma origem.
+ */
 export function destinoSeguro(voltar: string | null): string {
-  return voltar && voltar.startsWith("/") && !voltar.startsWith("//") && !voltar.startsWith("/\\") ? voltar : "/";
+  if (!voltar || !voltar.startsWith("/")) return "/";
+  try {
+    const u = new URL(voltar, BASE_INTERNA);
+    return u.origin === BASE_INTERNA ? u.pathname + u.search + u.hash : "/";
+  } catch {
+    return "/";
+  }
 }
 
 export function SessaoProvider({ children }: { children: React.ReactNode }) {

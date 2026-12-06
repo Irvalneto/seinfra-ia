@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useConversa } from "@/lib/conversa";
+import { lerRascunho } from "@/lib/sessao";
 
 const json = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
@@ -102,5 +103,42 @@ describe("useConversa", () => {
     expect(result.current.emAndamento).toBe(false);
     expect(result.current.erro).toBe("");
     expect(result.current.mensagens[1].avisos).toContain("Resposta interrompida por você.");
+  });
+
+  it("401 ao enviar devolve a pergunta ao rascunho para depois do login", async () => {
+    f.mockImplementation(async (_url: string, init?: RequestInit) =>
+      init?.method === "POST" ? json({ detail: "Faça login." }, 401) : json({ id: 5, titulo: "t", mensagens: [] }));
+    const { result } = await iniciar();
+    sessionStorage.clear();
+    await act(() => result.current.enviar("Qual o limite do aditivo?", "consulta"));
+    expect(lerRascunho(5)).toBe("Qual o limite do aditivo?");
+  });
+
+  it("fim incompleto ainda mostra os avisos que vêm no fim", async () => {
+    respostas.push(ev("texto", { texto: "Parcial" }) + fim("", false, { avisos: ["Resposta gerada pelo modelo reserva."] }));
+    const { result } = await iniciar();
+    await act(() => result.current.enviar("p", null));
+    expect(result.current.mensagens[1].avisos).toContain("Resposta gerada pelo modelo reserva.");
+    expect(result.current.erro).not.toBe("");
+  });
+
+  it("pergunta enviada antes de a conversa carregar entra depois do histórico", async () => {
+    let carregar!: () => void;
+    const historico = [
+      { papel: "usuario", conteudo: "antiga", citacoes: [], avisos: [], modo: null, criada_em: "" },
+      { papel: "assistente", conteudo: "resposta antiga", citacoes: [], avisos: [], modo: null, criada_em: "" },
+    ];
+    f.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return sse(ev("texto", { texto: "nova" }) + fim("nova"));
+      await new Promise<void>((ok) => (carregar = ok));
+      return json({ id: 5, titulo: "t", mensagens: historico });
+    });
+    const { result } = renderHook(() => useConversa(5));
+    let envio!: Promise<void>;
+    act(() => { envio = result.current.enviar("p", null); });
+    await vi.waitFor(() => expect(carregar).toBeDefined());
+    carregar();
+    await act(() => envio);
+    expect(result.current.mensagens.map((m) => m.conteudo)).toEqual(["antiga", "resposta antiga", "p", "nova"]);
   });
 });

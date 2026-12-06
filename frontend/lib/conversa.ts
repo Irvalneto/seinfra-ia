@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ErroApi, perguntar } from "./api";
+import { guardarRascunho } from "./sessao";
 import { FluxoInterrompido } from "./sse";
 import type { Conversa, Mensagem, Modo } from "./tipos";
 
@@ -32,12 +33,14 @@ export function useConversa(id: number, aoTerminar?: () => void) {
   const ultima = useRef<{ texto: string; modo: Modo | null } | null>(null);
   const terminou = useRef(aoTerminar);
   terminou.current = aoTerminar;
+  // Pergunta enviada antes de o histórico chegar espera por ele, senão seria sobrescrita.
+  const carga = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
     const ctl = new AbortController();
     setCarregada(false);
     setErroCarga("");
-    api.get<Conversa>(`/api/conversas/${id}`, ctl.signal).then(
+    carga.current = api.get<Conversa>(`/api/conversas/${id}`, ctl.signal).then(
       (c) => {
         setMensagens(c.mensagens);
         setTitulo(c.titulo);
@@ -63,6 +66,7 @@ export function useConversa(id: number, aoTerminar?: () => void) {
     setErro("");
     setEtapa("");
     setEmAndamento(true);
+    await carga.current;
     const agora = new Date().toISOString();
     setMensagens((ms) => [
       ...ms,
@@ -95,7 +99,11 @@ export function useConversa(id: number, aoTerminar?: () => void) {
             break;
           case "fim":
             if (e.completa) naUltima((m) => ({ ...m, conteudo: e.resposta || m.conteudo, citacoes: e.citacoes, avisos: e.avisos }));
-            else setErro((x) => x || "A resposta ficou incompleta. Tente de novo.");
+            else {
+              // Avisos como "modelo reserva" podem vir só no fim de uma resposta incompleta.
+              naUltima((m) => ({ ...m, avisos: [...m.avisos, ...e.avisos.filter((a) => !m.avisos.includes(a))] }));
+              setErro((x) => x || "A resposta ficou incompleta. Tente de novo.");
+            }
             break;
         }
       }
@@ -105,6 +113,8 @@ export function useConversa(id: number, aoTerminar?: () => void) {
       } else if (x instanceof FluxoInterrompido) {
         setErro("A resposta foi interrompida.");
       } else if (x instanceof ErroApi) {
+        // Sessão expirada ao enviar: a pergunta volta ao rascunho e reaparece depois do login.
+        if (x.status === 401) guardarRascunho(id, texto);
         setErro(x.message);
       } else {
         setErro("Não foi possível obter a resposta. Tente de novo.");

@@ -30,6 +30,38 @@ describe("marcarRemissoes", () => {
     expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "art. 1", alvo: "lista" }]);
   });
 
+  it("menção que nomeia outra norma não liga à norma citada", () => {
+    const c = norma("lei-14133-2021", "1", { norma_titulo: "Lei nº 14.133, de 1º de abril de 2021" });
+    const t = marcarRemissoes("O art. 1º da Lei 14.133 define o escopo. Já o art. 1º da Lei nº 4.320 trata do orçamento.", [c]);
+    expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "art. 1º", alvo: c }]);
+    expect(t.map((x) => x.texto).join("")).toContain("Já o art. 1º da Lei nº 4.320");
+  });
+
+  it("menção com a norma nomeada escolhe entre duas citações do mesmo artigo", () => {
+    const a = norma("lei-4320-1964", "1", { norma_titulo: "Lei nº 4.320, de 17 de março de 1964" });
+    const b = norma("lei-14133-2021", "1", { norma_titulo: "Lei nº 14.133, de 1º de abril de 2021" });
+    const t = marcarRemissoes("Os arts. 1º e 2º da Lei nº 14.133/2021 tratam disso.", [a, b]);
+    expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "1º", alvo: b }]);
+  });
+
+  it("norma nomeada por apelido que não dá para conferir abre a lista", () => {
+    const c = norma("lei-14133-2021", "1", { norma_titulo: "Lei nº 14.133, de 1º de abril de 2021" });
+    const t = marcarRemissoes("O art. 1º da LINDB trata da vigência.", [c]);
+    expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "art. 1º", alvo: "lista" }]);
+  });
+
+  it("Constituição nomeada liga à citação da Constituição", () => {
+    const cf = norma("cf-1988", "37", { norma_titulo: "Constituição da República Federativa do Brasil de 1988" });
+    const t = marcarRemissoes("Pelo art. 37 da CF, a administração obedece à legalidade.", [cf]);
+    expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "art. 37", alvo: cf }]);
+  });
+
+  it("norma nomeada só depois do fim da frase não conta", () => {
+    const c = norma("lei-14133-2021", "125", { norma_titulo: "Lei nº 14.133, de 1º de abril de 2021" });
+    const t = marcarRemissoes("Vale o art. 125. A Lei 8.666 não se aplica.", [c]);
+    expect(remissoes(t)).toEqual([{ tipo: "remissao", texto: "art. 125", alvo: c }]);
+  });
+
   it("artigo não citado fica como texto", () => {
     const t = marcarRemissoes("O art. 75 não foi lido.", [norma("x", "125")]);
     expect(remissoes(t)).toEqual([]);
