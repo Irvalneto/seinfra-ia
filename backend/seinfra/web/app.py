@@ -9,7 +9,7 @@ from dataclasses import asdict
 from datetime import date
 from typing import Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
 
@@ -102,17 +102,34 @@ def _processador_padrao(settings: Settings):
                        principal.llm, principal.modelo_consulta)
 
 
+def _fila_normas_padrao(settings: Settings):
+    from ..admin.normas import FilaNormas
+    from ..agente.llm import criar_cliente_gemini
+    from ..busca.embeddings import CacheEmbedder, GeminiEmbedder
+    from ..config import RAIZ_REPO
+    from ..ocr import criar_ocr
+
+    cliente = criar_cliente_gemini(settings)
+    # mesmo cache do `seinfra-corpus indexar` (volume embeddings na VM)
+    embedder = CacheEmbedder(GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
+                             RAIZ_REPO / "corpus" / "_embeddings" / settings.embed_model)
+    return FilaNormas(lambda: connect(settings.database_url), settings.uploads_dir,
+                      lambda: criar_ocr(settings, cliente), embedder)
+
+
 def _sse(tipo: str, dados: dict) -> str:
     return f"event: {tipo}\ndata: {json.dumps(dados, ensure_ascii=False, default=str)}\n\n"
 
 
-def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None = None, processador=None) -> FastAPI:
+def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None = None, processador=None,
+              fila_normas=None) -> FastAPI:
     settings = settings or Settings()
     if fabrica_agente is None:  # montagem real: sem a chave do provedor escolhido a aplicação não sobe
         from ..agente.provedores import validar_chaves
 
         validar_chaves(settings)
-    estado = {"fabrica": fabrica_agente, "processador": processador, "iniciado": False}
+    estado = {"fabrica": fabrica_agente, "processador": processador, "iniciado": False,
+              "fila_normas": fila_normas, "fila_iniciada": False}
 
     def obter_processador():
         if estado["processador"] is None:
@@ -122,12 +139,23 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             estado["iniciado"] = True
         return estado["processador"]
 
+    def obter_fila_normas():
+        if estado["fila_normas"] is None:
+            estado["fila_normas"] = _fila_normas_padrao(settings)
+        if not estado["fila_iniciada"]:
+            estado["fila_normas"].iniciar()
+            estado["fila_iniciada"] = True
+        return estado["fila_normas"]
+
     @asynccontextmanager
     async def ciclo_de_vida(_app):
         obter_processador()  # retoma documentos que ficaram pela metade
+        obter_fila_normas()  # e normas em conversão ou indexação
         yield
         if estado["iniciado"]:
             estado["processador"].parar()
+        if estado["fila_iniciada"]:
+            estado["fila_normas"].parar()
 
     app = FastAPI(title="IA do Controle Interno — SEINFRA/Belém", lifespan=ciclo_de_vida)
 
@@ -244,6 +272,114 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             raise HTTPException(422, str(e))
         repo.registrar_auditoria(conn, admin["id"], "senha_trocada", detalhe={"alvo_id": usuario_id})
         return Response(status_code=204)
+
+    # ---- normas enviadas pela administração ----
+    def norma_enviada(conn, norma_id: str) -> dict:
+        linha = conn.execute("SELECT * FROM normas_enviadas WHERE id = %s", (norma_id,)).fetchone()
+        if linha is None:
+            raise HTTPException(404, "Norma não encontrada.")
+        return linha
+
+    @app.get("/api/admin/normas/sugerir-id")
+    def admin_sugerir_id(tipo: str = "", numero: str = "", ano: int = 0, admin=Depends(admin_atual)):
+        from ..admin.normas import id_sugerido
+
+        return {"id": id_sugerido(tipo, numero, ano)}
+
+    @app.get("/api/admin/normas")
+    def admin_normas(admin=Depends(admin_atual), conn=Depends(conexao)):
+        return conn.execute("""SELECT id, ficha->>'titulo' AS titulo, ficha->>'orgao' AS orgao, status, erro,
+                                      criado_em, atualizado_em
+                               FROM normas_enviadas ORDER BY criado_em DESC""").fetchall()
+
+    @app.post("/api/admin/normas", status_code=201)
+    def admin_enviar_norma(arquivo: UploadFile = File(...), ficha: str = Form(...), admin=Depends(admin_atual),
+                           conn=Depends(conexao)):
+        from pydantic import ValidationError
+
+        from ..admin.normas import FichaNorma, IdEmUso, registrar
+        from ..processos.extracao import ArquivoInvalido, validar_arquivo
+
+        limite = settings.max_upload_mb * 2**20
+        conteudo = arquivo.file.read(limite + 1)  # nunca lê mais que o limite na memória
+        if len(conteudo) > limite:
+            raise HTTPException(413, f"O arquivo passa do limite de {settings.max_upload_mb} MB.")
+        try:
+            dados = FichaNorma.model_validate_json(ficha)
+        except ValidationError:
+            raise HTTPException(422, "Confira os campos da ficha.")
+        nome = (arquivo.filename or "norma.pdf").strip()[:200]
+        try:
+            tipo, _ = validar_arquivo(conteudo, nome, limite, settings.max_paginas)
+        except ArquivoInvalido as e:
+            raise HTTPException(422, str(e))
+        if tipo != "pdf":
+            raise HTTPException(422, "Envie a norma em PDF.")
+        try:
+            linha = registrar(conn, dados, conteudo, nome, admin["id"], settings.uploads_dir)
+        except IdEmUso:
+            raise HTTPException(409, "Já existe uma norma com este identificador.")
+        except OSError:
+            raise HTTPException(500, "Não foi possível guardar o arquivo. Tente de novo.")
+        repo.registrar_auditoria(conn, admin["id"], "norma_enviada", detalhe={"norma_id": dados.id})
+        obter_fila_normas().enfileirar(dados.id)
+        return linha
+
+    @app.get("/api/admin/normas/{norma_id}")
+    def admin_norma(norma_id: str, admin=Depends(admin_atual), conn=Depends(conexao)):
+        linha = norma_enviada(conn, norma_id)
+        return {k: v for k, v in linha.items() if k != "markdown"}
+
+    @app.post("/api/admin/normas/{norma_id}/aprovar", status_code=202)
+    def admin_aprovar_norma(norma_id: str, admin=Depends(admin_atual), conn=Depends(conexao)):
+        from ..admin.normas import EstadoInvalido, SemArtigos, aprovar
+
+        norma_enviada(conn, norma_id)
+        try:
+            aprovar(conn, norma_id)
+        except SemArtigos:
+            raise HTTPException(409, "A conversão não encontrou artigos; descarte e envie de novo (talvez com OCR).")
+        except EstadoInvalido:
+            raise HTTPException(409, "Esta norma não pode ser aprovada agora.")
+        repo.registrar_auditoria(conn, admin["id"], "norma_aprovada", detalhe={"norma_id": norma_id})
+        obter_fila_normas().enfileirar(norma_id)
+        return {"ok": True}
+
+    @app.delete("/api/admin/normas/{norma_id}", status_code=204)
+    def admin_descartar_norma(norma_id: str, admin=Depends(admin_atual), conn=Depends(conexao)):
+        from ..admin.normas import EstadoInvalido, descartar
+
+        norma_enviada(conn, norma_id)
+        try:
+            descartar(conn, norma_id, settings.uploads_dir)
+        except EstadoInvalido:
+            raise HTTPException(409, "Uma norma aprovada não pode ser descartada.")
+        repo.registrar_auditoria(conn, admin["id"], "norma_descartada", detalhe={"norma_id": norma_id})
+        return Response(status_code=204)
+
+    @app.get("/api/admin/normas/{norma_id}/markdown")
+    def admin_norma_markdown(norma_id: str, admin=Depends(admin_atual), conn=Depends(conexao)):
+        from ..admin.normas import markdown_completo
+
+        linha = norma_enviada(conn, norma_id)
+        if not linha["markdown"]:
+            raise HTTPException(409, "A conversão ainda não terminou.")
+        return Response(markdown_completo(linha), media_type="text/markdown; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{norma_id}.md"'})
+
+    @app.get("/api/normas/{norma_id}/original")
+    def norma_original(norma_id: str, usuario=Depends(usuario_atual), conn=Depends(conexao)):
+        import re
+
+        from ..corpus.modelos import SLUG
+
+        aprovada = re.fullmatch(SLUG.strip("^$"), norma_id) and conn.execute(
+            "SELECT 1 FROM normas_enviadas WHERE id = %s AND status = 'aprovada'", (norma_id,)).fetchone()
+        arquivo = settings.uploads_dir / "normas" / f"{norma_id}.pdf"
+        if not aprovada or not arquivo.is_file():
+            raise HTTPException(404, "Original não encontrado.")
+        return Response(arquivo.read_bytes(), media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{norma_id}.pdf"'})
 
     @app.get("/api/conversas")
     def conversas(usuario=Depends(usuario_atual), conn=Depends(conexao)):
