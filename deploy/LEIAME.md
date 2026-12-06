@@ -1,0 +1,141 @@
+# Implantação da IA do Controle Interno
+
+Este roteiro põe o site no ar numa máquina virtual (VM) pequena do Google Cloud, com HTTPS, banco de dados, cópia de segurança diária e atualização com um comando. Não é preciso instalar nada no seu computador: tudo roda pelo navegador.
+
+**Custo estimado:** cerca de US$ 15 por mês (VM e2-small em São Paulo, disco de 30 GB e IP fixo), mais o uso das APIs do Gemini ou do Claude.
+
+## O que você vai precisar
+
+- Uma conta Google com acesso ao [Google Cloud](https://console.cloud.google.com) e um cartão para o faturamento.
+- A chave da API do Gemini (obrigatória: a busca no acervo usa os embeddings do Gemini).
+- Opcional: a chave da API da Anthropic, para usar o Claude. Deixe para depois da verificação descrita em "Ligar o Claude".
+
+## 1. Projeto e faturamento
+
+1. No [console do Google Cloud](https://console.cloud.google.com), crie um projeto (por exemplo, `seinfra-ia`). Anote o **ID do projeto**, que aparece embaixo do nome.
+2. Em **Faturamento**, vincule uma conta de faturamento ao projeto.
+3. Recomendado: em **Faturamento → Orçamentos e alertas**, crie um orçamento de US$ 25 por mês com alerta por e-mail.
+
+## 2. Criar a VM
+
+1. No console, clique no ícone **>_** (Cloud Shell), no canto superior direito. Abre um terminal no navegador.
+2. Cole, trocando `SEU-PROJETO` pelo ID do projeto:
+
+   ```bash
+   git clone https://github.com/Irvalneto/seinfra-ia.git && cd seinfra-ia/deploy
+   PROJETO=SEU-PROJETO ./provisionar-gce.sh
+   ```
+
+   O script liga a API do Compute Engine, reserva um IP fixo, libera as portas 80 e 443 e cria a VM `seinfra-ia` (e2-small, Ubuntu 24.04, disco de 30 GB, em São Paulo). Pode rodar de novo sem problema: o que já existe é mantido. Para só ver os comandos, sem criar nada, use `DRY_RUN=1`.
+
+3. No fim, ele mostra o IP da VM. Anote.
+
+## 3. Instalar
+
+Ainda no Cloud Shell, entre na VM:
+
+```bash
+gcloud compute ssh seinfra-ia --zone=southamerica-east1-a
+```
+
+Dentro da VM:
+
+```bash
+sudo git clone https://github.com/Irvalneto/seinfra-ia.git /opt/seinfra-ia
+sudo /opt/seinfra-ia/deploy/instalar.sh
+```
+
+O instalador:
+
+1. cria 2 GB de memória extra (swap), sem a qual a montagem do site não cabe na VM;
+2. instala o Docker;
+3. pergunta o domínio. Aperte Enter para usar o endereço automático `IP-COM-HIFENS.sslip.io`, que já funciona com HTTPS;
+4. pede as chaves das APIs. O que você digita não aparece na tela, e as chaves ficam só em `/opt/seinfra-ia/deploy/.env`, que só o root lê;
+5. monta e sobe o site (a primeira vez leva de 10 a 15 minutos);
+6. indexa o acervo de normas e agenda uma rodada diária às 03:17 para completar o que a cota grátis do Gemini deixar para trás (registro em `/var/log/seinfra-indexar.log`);
+7. pede e-mail, nome e senha do primeiro usuário.
+
+No fim, mostra o endereço do site. O certificado HTTPS sai no primeiro acesso e pode levar até um minuto.
+
+Se algo falhar no meio, corrija e rode `sudo /opt/seinfra-ia/deploy/instalar.sh` de novo: os passos já feitos são pulados, e a configuração e os dados são mantidos.
+
+## Uso do dia a dia
+
+Todos os comandos abaixo rodam dentro da VM (passo 3, primeiro comando), na pasta `/opt/seinfra-ia/deploy`:
+
+```bash
+cd /opt/seinfra-ia/deploy
+```
+
+**Atualizar para a versão mais nova** (os dados ficam):
+
+```bash
+sudo ./atualizar.sh
+```
+
+**Ver se está tudo de pé:**
+
+```bash
+sudo docker compose ps
+```
+
+**Ver os registros do sistema** (Ctrl+C para sair):
+
+```bash
+sudo docker compose logs -f backend
+```
+
+**Criar outro usuário:**
+
+```bash
+sudo docker compose run --rm backend seinfra-admin criar-usuario --email pessoa@exemplo.gov.br --nome "Nome da Pessoa"
+```
+
+**Reiniciar:**
+
+```bash
+sudo docker compose restart
+```
+
+## Cópias de segurança
+
+O banco é copiado todo dia, e as cópias dos últimos 7 dias ficam na VM. Para baixar a mais recente para o Cloud Shell (e de lá para o seu computador, pelo menu **⋮ → Fazer download** do Cloud Shell):
+
+```bash
+gcloud compute ssh seinfra-ia --zone=southamerica-east1-a --command \
+  'sudo docker run --rm -v seinfra_backups:/b alpine sh -c "cat \$(ls -t /b/*.sql.gz | head -1)"' > seinfra-backup.sql.gz
+```
+
+Recomendado: baixe uma cópia por semana e guarde fora do Google Cloud. Os documentos enviados ficam no volume `seinfra_uploads`; o banco guarda o texto extraído deles.
+
+## Usar um domínio próprio
+
+1. No DNS do domínio (por exemplo, `ia.seinfra.belem.pa.gov.br`), crie um registro **A** apontando para o IP da VM.
+2. Na VM, troque o domínio em `.env` e reinicie o Caddy:
+
+   ```bash
+   cd /opt/seinfra-ia/deploy
+   sudo sed -i 's/^SEINFRA_DOMINIO=.*/SEINFRA_DOMINIO=ia.seinfra.belem.pa.gov.br/' .env
+   sudo docker compose up -d
+   ```
+
+O certificado do domínio novo sai no primeiro acesso.
+
+## Ligar o Claude
+
+O Claude como provedor ainda precisa de uma verificação com a chave real (veja o PR do Plano 5). Depois dela:
+
+1. Na VM, edite `/opt/seinfra-ia/deploy/.env` com `sudo nano .env`:
+   - tire o `#` da linha `ANTHROPIC_API_KEY=` e cole a chave depois do `=`;
+   - para o Claude responder às perguntas, mude `SEINFRA_PROVEDOR=claude`. Com o Gemini como principal e a chave da Anthropic presente, o Claude vira o reserva automático.
+2. Aplique: `sudo docker compose up -d`.
+
+## Desligar e apagar
+
+Para parar de pagar a VM, apague-a pelo Cloud Shell. Isso apaga também os dados, então baixe uma cópia de segurança antes:
+
+```bash
+gcloud compute instances delete seinfra-ia --zone=southamerica-east1-a
+gcloud compute addresses delete seinfra-ia-ip --region=southamerica-east1
+gcloud compute firewall-rules delete seinfra-ia-web
+```

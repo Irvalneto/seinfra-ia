@@ -44,6 +44,7 @@ grep -qi '^content-type: text/event-stream' "$tmp/cab" || falha "SSE sem text/ev
 grep -q '^event: fim' "$tmp/sse" || falha "SSE sem evento fim"
 # 7. backup
 dc exec -T backup /backup.sh >/dev/null || falha "backup.sh"
+# shellcheck disable=SC2016  # expandido dentro do contêiner
 dc exec -T backup sh -c 'f=$(ls -t /backups/seinfra-*.sql.gz | head -1); test -s "$f" && gzip -t "$f"' || falha "backup vazio ou corrompido"
 # 8. reinício preserva os dados
 dc down >/dev/null 2>&1
