@@ -1,0 +1,78 @@
+/* Administração: navegação interna, tabelas e formulários (mesmos fios, campos e botões do DESIGN.md) */
+.pagina { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+.subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--fio); margin-bottom: 24px; }
+.subnav a {
+  padding: 8px 10px; color: var(--tinta-2); text-decoration: none; font-size: 0.875rem;
+  border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.subnav a:hover { color: var(--tinta); }
+.subnav a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--tinta); font-weight: 600; }
+
+.titulo { font-family: var(--texto); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+.apoio { margin-top: 4px; color: var(--tinta-2); font-size: 0.875rem; }
+.cabecalho { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+
+.formulario { display: grid; gap: 16px; }
+.grade { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.campo { display: grid; gap: 6px; min-width: 0; }
+.campo > label, .rotulo { font-weight: 600; font-size: 0.8125rem; }
+.campo input[type="text"], .campo input[type="email"], .campo input[type="password"], .campo input[type="number"],
+.campo select, .campo textarea {
+  width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel);
+  transition: border-color var(--t-rapido) var(--curva);
+}
+.campo textarea { height: auto; min-height: 72px; padding: 8px 12px; resize: vertical; }
+.campo input:hover, .campo select:hover, .campo textarea:hover { border-color: var(--tinta-2); }
+.campo input:focus-visible, .campo select:focus-visible, .campo textarea:focus-visible {
+  outline: 2px solid var(--remissao); outline-offset: 0; border-color: var(--remissao);
+}
+.dica { color: var(--tinta-2); font-size: 0.8125rem; }
+.marcar { display: flex; align-items: flex-start; gap: 8px; font-size: 0.875rem; }
+.marcar input { margin-top: 3px; }
+
+.erro { color: var(--erro); font-size: 0.875rem; font-weight: 500; }
+.ok { color: var(--tinta); font-size: 0.875rem; }
+
+.acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.primario {
+  height: 32px; padding: 0 12px; border: 1px solid var(--tinta); border-radius: 4px; background: var(--tinta);
+  color: var(--papel); font-weight: 600; font-size: 0.8125rem;
+}
+.primario:disabled { opacity: 0.4; cursor: not-allowed; }
+.contorno {
+  height: 32px; padding: 0 10px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel);
+  color: var(--tinta); font-weight: 600; font-size: 0.8125rem; display: inline-flex; align-items: center; gap: 6px;
+  text-decoration: none;
+}
+.contorno:hover { border-color: var(--tinta-2); }
+.contorno:disabled { opacity: 0.4; cursor: not-allowed; }
+.texto { border: 0; background: none; padding: 4px; color: var(--remissao); font-weight: 600; font-size: 0.8125rem; }
+.texto:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 0.18em; }
+.texto:disabled { color: var(--tinta-2); opacity: 0.6; cursor: not-allowed; }
+.perigo {
+  height: 30px; padding: 0 12px; border: 1px solid var(--erro); border-radius: 4px; background: var(--erro);
+  color: var(--papel); font-weight: 600; font-size: 0.8125rem;
+}
+.confirmar { margin-top: 8px; padding: 10px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel); font-size: 0.8125rem; }
+.confirmar p { margin: 0 0 10px; }
+
+/* Tabela: rola na horizontal dentro do próprio contêiner, nunca a página */
+.tabelaRolagem { overflow-x: auto; border-top: 1px solid var(--fio); }
+.tabela { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.tabela th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); padding: 10px 12px 8px 0; white-space: nowrap; }
+.tabela td { padding: 10px 12px 10px 0; border-top: 1px solid var(--fio); vertical-align: top; }
+.tabela td.quebra { overflow-wrap: anywhere; min-width: 160px; }
+.tabela td.meta, .meta { color: var(--tinta-2); font-size: 0.8125rem; }
+.situacao[data-tom="erro"] { color: var(--erro); }
+.situacao[data-tom="pendente"] { color: var(--tinta); font-weight: 600; }
+
+.secao { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--fio); }
+.secao h2 { font-family: var(--texto); font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 12px; }
+
+/* Troca de senha: região presa sob a barra, sem sombra (fio inferior), como as gavetas */
+.trocarSenha {
+  position: fixed; z-index: 40; top: 48px; right: 0; width: min(380px, 100vw);
+  background: var(--papel); border-left: 1px solid var(--fio); border-bottom: 1px solid var(--fio);
+  padding: 20px 16px;
+}
+.trocarSenha h2 { font-size: 0.9375rem; font-weight: 600; margin-bottom: 12px; }
