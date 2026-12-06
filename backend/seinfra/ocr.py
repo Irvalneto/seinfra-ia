@@ -47,6 +47,33 @@ class GeminiOcr:
         return (resp.text or "").strip()
 
 
+class ClaudeOcr:
+    """OCR pelo Claude (só com SEINFRA_OCR=claude): a página vai como imagem PNG com o mesmo PROMPT_OCR."""
+
+    ultimo_motor = "claude"
+
+    def __init__(self, client, modelo: str):
+        self._client = client
+        self._modelo = modelo
+
+    def texto_da_pagina(self, png: bytes) -> str:
+        import base64
+
+        import anthropic
+
+        conteudo = [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                 "data": base64.b64encode(png).decode()}},
+                    {"type": "text", "text": PROMPT_OCR}]
+        try:
+            resp = self._client.messages.create(model=self._modelo, max_tokens=8000, output_config={"effort": "low"},
+                                                messages=[{"role": "user", "content": conteudo}])
+        except anthropic.RateLimitError as e:  # cota: o resto do documento vai ao Tesseract
+            raise CotaOcrEsgotada("limite de uso do Claude atingido") from e
+        if resp.stop_reason == "refusal":  # só esta página vai à reserva
+            raise RuntimeError("o Claude recusou ler esta página")
+        return "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
+
+
 class TesseractOcr:
     """OCR local com o binário `tesseract` (pacotes tesseract-ocr e tesseract-ocr-por)."""
 
@@ -110,8 +137,13 @@ class OcrComReserva:
         return texto
 
 
-def criar_ocr(settings, cliente_gemini) -> Ocr | None:
+def criar_ocr(settings, cliente_gemini, cliente_claude=None) -> Ocr | None:
     tesseract = TesseractOcr() if TesseractOcr.disponivel() else None
     if settings.ocr == "tesseract":
         return tesseract
+    if settings.ocr == "claude":
+        from .agente.claude import criar_cliente_claude
+
+        return OcrComReserva(ClaudeOcr(cliente_claude or criar_cliente_claude(settings), settings.claude_ocr_model),
+                             tesseract)
     return OcrComReserva(GeminiOcr(cliente_gemini, settings.ocr_model), tesseract)

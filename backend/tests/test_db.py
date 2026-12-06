@@ -69,3 +69,32 @@ def test_schema_documentos_enviados(db):
     s = Settings()
     assert s.retencao_dias == 90 and s.ocr == "gemini" and s.max_upload_mb == 200 and s.max_paginas == 2000
     assert s.uploads_dir.name == "uploads"
+
+
+def _pagina(db, origem):
+    uid = db.execute("insert into usuarios (email, nome, senha_hash) values (%s,'O','h') returning id",
+                     (f"{origem}@x.br",)).fetchone()["id"]
+    did = db.execute("""insert into documentos_enviados (usuario_id, nome_original, tipo, tamanho_bytes, sha256, status, expira_em)
+                        values (%s, 'a.pdf', 'pdf', 1, 'h', 'pronto', now()) returning id""", (uid,)).fetchone()["id"]
+    db.execute("insert into paginas_documento (documento_id, numero, texto, origem) values (%s, 1, 't', %s)", (did, origem))
+
+
+def test_schema_aceita_ocr_claude_e_e_idempotente(db):
+    import psycopg
+    import pytest
+
+    from seinfra.db.conn import aplicar_schema
+    aplicar_schema(db)
+    aplicar_schema(db)
+    _pagina(db, "ocr_claude")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _pagina(db, "xyz")
+
+
+def test_schema_migra_check_antigo(db):
+    from seinfra.db.conn import aplicar_schema
+    db.execute("ALTER TABLE paginas_documento DROP CONSTRAINT paginas_documento_origem_check")
+    db.execute("""ALTER TABLE paginas_documento ADD CONSTRAINT paginas_documento_origem_check
+                  CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'pendente_ocr', 'vazia'))""")
+    aplicar_schema(db)
+    _pagina(db, "ocr_claude")
