@@ -1,0 +1,46 @@
+.cabeca {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 8px 0 20px;
+  background: var(--papel-2); border-bottom: 1px solid var(--fio);
+}
+.cabeca p { font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); margin-right: auto; }
+.voltar { border: 0; background: none; color: var(--remissao); font-size: 0.8125rem; font-weight: 600; padding: 4px; }
+.voltar:hover { text-decoration: underline; text-underline-offset: 0.18em; }
+.fechar { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: var(--tinta-2); }
+.fechar:hover { color: var(--tinta); background: var(--papel); }
+
+.corpo { padding: 20px 20px 48px; }
+.vazio { color: var(--tinta-2); font-size: 0.875rem; padding-top: 8px; }
+
+.titulo { font-family: var(--texto); font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.015em; outline: none; }
+.titulo s { text-decoration-thickness: 1px; }
+.norma { margin-top: 4px; font-weight: 600; font-size: 0.875rem; overflow-wrap: anywhere; }
+.situacao { display: inline-block; margin-top: 8px; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); }
+.situacao[data-situacao="revogada"] { color: var(--erro); }
+.vigencia { margin-top: 4px; font-size: 0.8125rem; color: var(--tinta-2); }
+.trilha {
+  margin-top: 12px; font-family: var(--texto); font-size: 0.9375rem; font-variant-caps: all-small-caps;
+  letter-spacing: 0.03em; color: var(--tinta-2); overflow-wrap: anywhere;
+}
+.origem { margin-top: 12px; font-size: 0.75rem; color: var(--tinta-2); }
+.textoNorma strong { font-weight: 650; }
+.carregando { margin-top: 16px; font-size: 0.875rem; color: var(--tinta-2); }
+
+.textoNorma, .textoFolha { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fio); font-size: 1rem; overflow-wrap: anywhere; }
+.textoNorma p + p { margin-top: 0.7em; }
+.textoFolha { white-space: pre-wrap; }
+
+.acoes { margin-top: 20px; font-size: 0.875rem; display: flex; gap: 16px; flex-wrap: wrap; }
+.acoes a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+
+.tituloLista { font-size: 1rem; outline: none; }
+.explica { margin-top: 4px; font-size: 0.8125rem; color: var(--tinta-2); }
+.lista { list-style: none; padding: 0; margin: 12px 0 0; }
+.lista button {
+  display: grid; gap: 2px; width: 100%; padding: 10px 0; text-align: left;
+  border: 0; border-top: 1px solid var(--fio); background: none; font-size: 0.875rem;
+}
+.lista button:hover .rotulo { text-decoration: underline; text-underline-offset: 0.18em; }
+.rotulo { color: var(--remissao); font-weight: 600; }
+.de { color: var(--tinta-2); overflow-wrap: anywhere; }
+@media (min-width: 1100px) { .fechar { display: none; } }

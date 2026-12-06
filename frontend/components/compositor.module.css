@@ -1,0 +1,45 @@
+.compositor {
+  width: 100%; max-width: calc(var(--leitura) + 32px); margin: 0 auto; padding: 10px 16px 16px;
+  border-top: 1px solid var(--fio);
+}
+.modos { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.familias { display: flex; gap: 2px; }
+.familia { position: relative; }
+.familia input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.familia span {
+  display: block; padding: 4px 8px; font-size: 0.8125rem; color: var(--tinta-2);
+  border-bottom: 2px solid transparent; transition: color var(--t-rapido) var(--curva);
+}
+.familia:hover span { color: var(--tinta); }
+.familia input:checked + span { color: var(--tinta); font-weight: 600; border-bottom-color: var(--tinta); }
+.familia input:focus-visible + span { outline: 2px solid var(--remissao); outline-offset: 2px; border-radius: 2px; }
+.minuta select {
+  height: 28px; padding: 0 6px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel); font-size: 0.8125rem;
+}
+
+.caixa {
+  border: 1px solid var(--fio); border-radius: 6px; background: var(--papel);
+  transition: border-color var(--t-rapido) var(--curva);
+}
+.caixa:hover { border-color: var(--tinta-2); }
+.caixa:focus-within { border-color: var(--remissao); box-shadow: 0 0 0 1px var(--remissao); }
+.caixa textarea {
+  display: block; width: 100%; min-height: 48px; max-height: calc(8 * 1.5em + 24px);
+  padding: 12px 14px 4px; border: 0; background: none; resize: none; line-height: 1.5;
+  field-sizing: content; overflow-y: auto;
+}
+.caixa textarea:focus-visible { outline: none; }
+.caixa textarea::placeholder { color: var(--tinta-2); opacity: 1; }
+
+.acoes { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; }
+.dica { margin-left: auto; font-size: 0.75rem; color: var(--tinta-2); }
+.enviar, .parar {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 4px; font-weight: 600; font-size: 0.8125rem;
+}
+.enviar { border: 1px solid var(--tinta); background: var(--tinta); color: var(--papel); }
+.enviar:disabled { opacity: 0.4; }
+.parar { border: 1px solid var(--tinta-2); background: var(--papel); color: var(--tinta); }
+.parar:hover { border-color: var(--tinta); }
+
+@media (max-width: 759px) { .dica { display: none; } .acoes > :last-child { margin-left: auto; } }

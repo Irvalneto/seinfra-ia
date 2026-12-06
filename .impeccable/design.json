@@ -1,0 +1,419 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T02:32:34+00:00",
+  "title": "Design System: Controle Interno · SEINFRA",
+  "extensions": {
+    "colorMeta": {
+      "papel": {
+        "role": "neutral",
+        "displayName": "Papel Quente",
+        "canonical": "oklch(98.5% 0.004 91)",
+        "cssVar": "--papel",
+        "escuro": "#14181E",
+        "tonalRamp": [
+          "#0C0B09",
+          "#252422",
+          "#40403D",
+          "#5E5D5B",
+          "#7E7D7A",
+          "#9F9E9B",
+          "#C5C4C1",
+          "#EFEEEB"
+        ]
+      },
+      "papel-2": {
+        "role": "neutral",
+        "displayName": "Papel de Margem",
+        "canonical": "oklch(95.8% 0.008 91)",
+        "cssVar": "--papel-2",
+        "escuro": "#1B2027",
+        "tonalRamp": [
+          "#0C0B07",
+          "#252420",
+          "#41403B",
+          "#5F5D58",
+          "#7F7D78",
+          "#A09E99",
+          "#C6C4BE",
+          "#F0EEE8"
+        ]
+      },
+      "tinta": {
+        "role": "neutral",
+        "displayName": "Tinta Preta-Azulada",
+        "canonical": "oklch(25.7% 0.026 256)",
+        "cssVar": "--tinta",
+        "escuro": "#E6E3DC",
+        "tonalRamp": [
+          "#060B14",
+          "#1C2531",
+          "#37414E",
+          "#545F6D",
+          "#737E8D",
+          "#949FAF",
+          "#BBC5D3",
+          "#E7EFFA"
+        ]
+      },
+      "tinta-2": {
+        "role": "neutral",
+        "displayName": "Tinta Secundária",
+        "canonical": "oklch(46.0% 0.025 255)",
+        "cssVar": "--tinta-2",
+        "escuro": "#A7AFB9",
+        "tonalRamp": [
+          "#070B11",
+          "#1E252D",
+          "#38404B",
+          "#545F6C",
+          "#747E8B",
+          "#969FAB",
+          "#BDC5CF",
+          "#E9EFF7"
+        ]
+      },
+      "fio": {
+        "role": "neutral",
+        "displayName": "Fio",
+        "canonical": "oklch(88.3% 0.015 85)",
+        "cssVar": "--fio",
+        "escuro": "#2C333C",
+        "tonalRamp": [
+          "#0E0B05",
+          "#27241C",
+          "#433F37",
+          "#615D54",
+          "#817D74",
+          "#A39E94",
+          "#C8C4BA",
+          "#F2EEE5"
+        ]
+      },
+      "remissao": {
+        "role": "primary",
+        "displayName": "Azul de Remissão",
+        "canonical": "oklch(43.6% 0.133 260)",
+        "cssVar": "--remissao",
+        "escuro": "#8DB4F2",
+        "tonalRamp": [
+          "#00062D",
+          "#002054",
+          "#123C7F",
+          "#2C5BA7",
+          "#4D7CC9",
+          "#759FE2",
+          "#A2C6FE",
+          "#D5F0FF"
+        ]
+      },
+      "nota-fundo": {
+        "role": "secondary",
+        "displayName": "Âmbar de Nota (fundo)",
+        "canonical": "oklch(95.9% 0.037 90)",
+        "cssVar": "--nota-fundo",
+        "escuro": "#3A2F14",
+        "tonalRamp": [
+          "#110A00",
+          "#2B230E",
+          "#473F29",
+          "#665D46",
+          "#867D64",
+          "#A79E85",
+          "#CDC4AA",
+          "#F8EED3"
+        ]
+      },
+      "nota-fio": {
+        "role": "secondary",
+        "displayName": "Âmbar de Nota (fio)",
+        "canonical": "oklch(62.6% 0.125 70)",
+        "cssVar": "--nota-fio",
+        "escuro": "#D9A441",
+        "tonalRamp": [
+          "#1F0100",
+          "#421500",
+          "#672F00",
+          "#894E00",
+          "#AB6E0A",
+          "#CA924A",
+          "#EABA83",
+          "#FFE8BE"
+        ]
+      },
+      "erro": {
+        "role": "tertiary",
+        "displayName": "Vermelho de Revogação",
+        "canonical": "oklch(50.0% 0.182 30)",
+        "cssVar": "--erro",
+        "escuro": "#F0857A",
+        "tonalRamp": [
+          "#2A0000",
+          "#520000",
+          "#7D0000",
+          "#AB1E14",
+          "#CC4E3F",
+          "#E87A6A",
+          "#FFA899",
+          "#FFDACE"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Título de página: norma no acervo, título do acervo, estado vazio, login (2rem)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Rótulo do dispositivo no painel do texto citado."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "A pergunta do usuário como linha de título sobre a resposta."
+      },
+      "body": {
+        "displayName": "Corpo de texto",
+        "purpose": "Resposta e texto do artigo, até 68ch; classe global .texto."
+      },
+      "body-ui": {
+        "displayName": "Corpo de interface",
+        "purpose": "Toda a interface; padrão do body."
+      },
+      "trilha": {
+        "displayName": "Trilha",
+        "purpose": "Hierarquia do dispositivo (Título › Capítulo) em versaletes."
+      },
+      "label": {
+        "displayName": "Rótulo de região",
+        "purpose": "Texto citado, Remissões, Hoje/Ontem, situação de vigência, data."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Botões, abas, modos, dicas e situação de processo."
+      }
+    },
+    "shadows": [
+      {
+        "name": "anel-foco-compositor",
+        "value": "0 0 0 1px var(--remissao)",
+        "purpose": "Engrossa a borda do compositor em foco. Estado de foco, não elevação; único box-shadow do sistema."
+      }
+    ],
+    "motion": [
+      {
+        "name": "--t-rapido",
+        "value": "150ms",
+        "purpose": "Cor, borda e opacidade em hover e foco."
+      },
+      {
+        "name": "--t-estado",
+        "value": "220ms",
+        "purpose": "Gavetas do painel e das conversas; preenchimento da barra de progresso."
+      },
+      {
+        "name": "--curva",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Curva única de todas as transições (desaceleração longa)."
+      },
+      {
+        "name": "movimento-reduzido",
+        "value": "prefers-reduced-motion: reduce → durações de 0.01ms",
+        "purpose": "Desliga transições e animações globalmente."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "celular",
+        "value": "max-width: 759px",
+        "purpose": "Conversas viram gaveta à esquerda; barra superior encurta."
+      },
+      {
+        "name": "tablet",
+        "value": "max-width: 1099px",
+        "purpose": "Painel do texto citado vira gaveta à direita."
+      },
+      {
+        "name": "mesa",
+        "value": "min-width: 1100px",
+        "purpose": "Três colunas: 260px | leitura | 380px."
+      }
+    ],
+    "layout": {
+      "--leitura": "68ch",
+      "barraSuperior": "48px",
+      "colunas": "260px minmax(0, 1fr) 380px"
+    },
+    "fontes": {
+      "--texto": "\"Source Serif 4 Variable\", \"Source Serif 4\", Georgia, serif (pacote @fontsource-variable/source-serif-4)",
+      "--ui": "system-ui, -apple-system, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif",
+      "--mono": "ui-monospace, \"Cascadia Mono\", Consolas, monospace"
+    },
+    "icones": {
+      "grade": "20×20",
+      "traco": "1.5px",
+      "pontas": "round",
+      "cor": "currentColor",
+      "tamanhos": [
+        "16px",
+        "18px"
+      ],
+      "fonte": "frontend/components/Icone.tsx"
+    }
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da área (Enviar, Entrar): tinta cheia, nunca azul.",
+      "html": "<button class=\"ds-btn-primario\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 15.5v-11M5.5 9L10 4.5 14.5 9\"/></svg> Enviar</button>",
+      "css": ".ds-btn-primario { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--tinta); border-radius: 4px; background: var(--tinta); color: var(--papel); font: 600 0.8125rem/1 var(--ui); cursor: pointer; transition: opacity var(--t-rapido, 150ms) var(--curva, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-btn-primario:hover { opacity: 0.9; } .ds-btn-primario:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; } .ds-btn-primario:disabled { opacity: 0.4; cursor: not-allowed; }"
+    },
+    {
+      "name": "Botão de contorno",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Ações secundárias (Nova consulta, Anexar processo, gavetas): papel com fio.",
+      "html": "<button class=\"ds-btn-contorno\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.5 9.5l-4.8 4.8a3 3 0 01-4.2-4.2l5.3-5.3a2 2 0 012.8 2.8l-5.2 5.2a1 1 0 01-1.4-1.4l4.6-4.6\"/></svg> Anexar processo</button>",
+      "css": ".ds-btn-contorno { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel); color: var(--tinta); font: 600 0.8125rem/1 var(--ui); cursor: pointer; transition: border-color var(--t-rapido, 150ms) var(--curva, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-btn-contorno:hover { border-color: var(--tinta-2); } .ds-btn-contorno:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; }"
+    },
+    {
+      "name": "Botão de perigo",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Só dentro de uma confirmação explícita de apagar.",
+      "html": "<button class=\"ds-btn-perigo\" type=\"button\">Apagar</button>",
+      "css": ".ds-btn-perigo { height: 30px; padding: 0 12px; border: 1px solid var(--erro); border-radius: 4px; background: var(--erro); color: var(--papel); font: 600 0.8125rem/1 var(--ui); cursor: pointer; } .ds-btn-perigo:hover { opacity: 0.9; } .ds-btn-perigo:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ação de texto",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "Ação discreta em azul de remissão (Ver peças, Sair, Mostrar).",
+      "html": "<button class=\"ds-btn-texto\" type=\"button\">Ver peças</button>",
+      "css": ".ds-btn-texto { border: 0; background: none; padding: 4px; color: var(--remissao); font: 600 0.8125rem/1.5 var(--ui); cursor: pointer; } .ds-btn-texto:hover { text-decoration: underline; text-underline-offset: 0.18em; } .ds-btn-texto:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; border-radius: 2px; }"
+    },
+    {
+      "name": "Campo de texto",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Campo de formulário e filtro do acervo.",
+      "html": "<label class=\"ds-campo\"><span>E-mail</span><input type=\"email\" placeholder=\"servidor@seinfra.br\"></label>",
+      "css": ".ds-campo { display: grid; gap: 6px; font-family: var(--ui); color: var(--tinta); } .ds-campo span { font-weight: 600; font-size: 0.875rem; } .ds-campo input { width: 100%; height: 42px; padding: 0 12px; border: 1px solid var(--fio); border-radius: 4px; background: var(--papel); color: var(--tinta); font: 400 0.9375rem var(--ui); transition: border-color var(--t-rapido, 150ms) var(--curva, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-campo input::placeholder { color: var(--tinta-2); } .ds-campo input:hover { border-color: var(--tinta-2); } .ds-campo input:focus-visible { outline: 2px solid var(--remissao); outline-offset: 0; border-color: var(--remissao); }"
+    },
+    {
+      "name": "Barra superior",
+      "kind": "nav",
+      "refersTo": "barra-superior",
+      "description": "Nome da casa em texto, abas Consulta/Acervo com sublinhado de 2px, Sair à direita.",
+      "html": "<header class=\"ds-barra\"><a class=\"ds-casa\" href=\"#\">Controle Interno · SEINFRA</a><nav class=\"ds-abas\"><a href=\"#\" aria-current=\"page\">Consulta</a><a href=\"#\">Acervo</a></nav><button class=\"ds-sair\" type=\"button\">Sair</button></header>",
+      "css": ".ds-barra { display: flex; align-items: center; gap: 24px; height: 48px; padding: 0 16px; background: var(--papel); border-bottom: 1px solid var(--fio); font-family: var(--ui); } .ds-casa { font-weight: 600; font-size: 0.875rem; color: var(--tinta); text-decoration: none; } .ds-abas { display: flex; gap: 4px; height: 100%; } .ds-abas a { display: flex; align-items: center; padding: 0 10px; height: 100%; color: var(--tinta-2); text-decoration: none; font-size: 0.875rem; border-bottom: 2px solid transparent; margin-bottom: -1px; } .ds-abas a:hover { color: var(--tinta); } .ds-abas a[aria-current=page] { color: var(--tinta); font-weight: 600; border-bottom-color: var(--tinta); } .ds-abas a:focus-visible, .ds-sair:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; } .ds-sair { margin-left: auto; border: 0; background: none; padding: 4px 0; color: var(--remissao); font: 600 0.8125rem var(--ui); cursor: pointer; } .ds-sair:hover { text-decoration: underline; }"
+    },
+    {
+      "name": "Nota à margem",
+      "kind": "custom",
+      "refersTo": "nota",
+      "description": "Aviso que o texto nunca esconde: faixa âmbar, fio à esquerda, ícone de alerta; variação de erro.",
+      "html": "<div class=\"ds-nota\" role=\"note\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 4l6.5 11.5h-13zM10 9v3M10 13.8v.2\"/></svg><div>Art. 65 da Lei nº 8.666/1993 — revogado pela Lei nº 14.133/2021; aplica-se apenas a contratos firmados sob sua vigência.</div></div><div class=\"ds-nota\" data-tom=\"erro\" role=\"note\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 4l6.5 11.5h-13zM10 9v3M10 13.8v.2\"/></svg><div>Citação não verificada no acervo.</div></div>",
+      "css": ".ds-nota { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; padding: 10px 14px 10px 12px; background: var(--nota-fundo); border-left: 1px solid var(--nota-fio); font: 400 0.875rem/1.5 var(--ui); color: var(--tinta); } .ds-nota svg { flex: none; margin-top: 2px; color: var(--nota-fio); } .ds-nota[data-tom=erro] { background: color-mix(in srgb, var(--erro) 10%, var(--papel)); border-left-color: var(--erro); } .ds-nota[data-tom=erro] svg { color: var(--erro); }"
+    },
+    {
+      "name": "Resposta com remissões",
+      "kind": "custom",
+      "refersTo": "remissao",
+      "description": "Pergunta como linha de título, resposta em corpo serifado com remissão no fluxo e lista de remissões ao fim.",
+      "html": "<article class=\"ds-resposta\"><h2>Qual o limite de acréscimo em contrato de obra por aditivo?</h2><p class=\"ds-meta\">Consulta · 03/12/2026, 22:28</p><p class=\"ds-corpo\">Nas alterações unilaterais, o contratado é obrigado a aceitar acréscimos ou supressões de até <strong>25%</strong> do valor inicial atualizado do contrato, conforme o <a class=\"ds-remissao\" href=\"#\">art. 125</a> da Lei nº 14.133/2021.</p><section class=\"ds-citacoes\"><h3>Remissões</h3><button type=\"button\"><span class=\"ds-rotulo\">Art. 125</span><span class=\"ds-titulo\">Lei nº 14.133, de 1º de abril de 2021</span></button><button type=\"button\"><span class=\"ds-rotulo\"><s>Art. 65</s></span><span class=\"ds-titulo\">Lei nº 8.666, de 21 de junho de 1993</span><span class=\"ds-revogada\">revogada</span></button></section></article>",
+      "css": ".ds-resposta { max-width: var(--leitura, 68ch); color: var(--tinta); font-family: var(--ui); } .ds-resposta h2 { margin: 0; font: 600 1.25rem/1.35 var(--texto); letter-spacing: -0.01em; } .ds-meta { margin: 4px 0 16px; font-size: 0.75rem; color: var(--tinta-2); } .ds-corpo { margin: 0; font: 400 1.0625rem/1.6 var(--texto); font-variant-numeric: oldstyle-nums proportional-nums; } .ds-corpo strong { font-weight: 650; } .ds-remissao { color: var(--remissao); white-space: nowrap; text-underline-offset: 0.18em; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, var(--remissao) 45%, transparent); } .ds-remissao:hover { text-decoration-color: var(--remissao); } .ds-remissao:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; border-radius: 2px; } .ds-citacoes { margin-top: 24px; } .ds-citacoes h3 { margin: 0 0 4px; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); } .ds-citacoes button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--fio); background: none; text-align: left; font: 400 0.875rem var(--ui); color: var(--tinta); cursor: pointer; } .ds-citacoes button:hover .ds-rotulo { text-decoration: underline; text-underline-offset: 0.18em; } .ds-citacoes button:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; } .ds-rotulo { color: var(--remissao); font-weight: 600; white-space: nowrap; } .ds-titulo { color: var(--tinta-2); } .ds-revogada { font-size: 0.75rem; font-weight: 600; color: var(--erro); }"
+    },
+    {
+      "name": "Painel do texto citado",
+      "kind": "card",
+      "refersTo": "painel",
+      "description": "Dispositivo citado ao lado da conversa: papel de margem, rótulo, norma, vigência, trilha em versaletes e texto do artigo.",
+      "html": "<aside class=\"ds-painel\"><div class=\"ds-cabeca\"><p>Texto citado</p></div><div class=\"ds-corpo-painel\"><h2>Art. 125</h2><p class=\"ds-norma\">Lei nº 14.133, de 1º de abril de 2021</p><p class=\"ds-situacao\">vigente</p><p class=\"ds-trilha\">Título III — Dos contratos administrativos › Capítulo VII</p><div class=\"ds-artigo\"><p><strong>Art. 125.</strong> Nas alterações unilaterais a que se refere o inciso I do caput do art. 124 desta Lei, o contratado será obrigado a aceitar, nas mesmas condições contratuais, acréscimos ou supressões de até 25% (vinte e cinco por cento) do valor inicial atualizado do contrato.</p></div><p class=\"ds-acoes\"><a href=\"#\">Abrir no acervo</a><a href=\"#\">Ver na fonte <svg width=\"14\" height=\"14\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11.5 4.5h4v4M15.5 4.5L9.5 10.5M13.5 11.5v4h-9v-9h4\"/></svg></a></p></div></aside>",
+      "css": ".ds-painel { width: 380px; background: var(--papel-2); border-left: 1px solid var(--fio); color: var(--tinta); font-family: var(--ui); } .ds-cabeca { display: flex; align-items: center; height: 44px; padding: 0 20px; border-bottom: 1px solid var(--fio); } .ds-cabeca p { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); } .ds-corpo-painel { padding: 20px 20px 32px; } .ds-corpo-painel h2 { margin: 0; font: 600 1.5rem/1.2 var(--texto); letter-spacing: -0.015em; } .ds-norma { margin: 4px 0 0; font-weight: 600; font-size: 0.875rem; } .ds-situacao { margin: 8px 0 0; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); } .ds-trilha { margin: 12px 0 0; font: 400 0.9375rem var(--texto); font-variant-caps: all-small-caps; letter-spacing: 0.03em; color: var(--tinta-2); } .ds-artigo { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--fio); font: 400 1rem/1.6 var(--texto); } .ds-artigo p { margin: 0; } .ds-artigo strong { font-weight: 650; } .ds-acoes { display: flex; gap: 16px; margin: 20px 0 0; font-size: 0.875rem; } .ds-acoes a { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--remissao); text-underline-offset: 0.18em; text-decoration-thickness: 1px; } .ds-acoes a:hover { text-decoration-thickness: 2px; } .ds-acoes a:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; border-radius: 2px; }"
+    },
+    {
+      "name": "Compositor",
+      "kind": "input",
+      "refersTo": "compositor",
+      "description": "Seletor de modo em abas de texto sobre a caixa de pergunta, com Anexar e Enviar.",
+      "html": "<form class=\"ds-compositor\"><div class=\"ds-modos\" role=\"radiogroup\" aria-label=\"Modo\"><label><input type=\"radio\" name=\"ds-modo\" checked><span>Consulta</span></label><label><input type=\"radio\" name=\"ds-modo\"><span>Análise</span></label><label><input type=\"radio\" name=\"ds-modo\"><span>Parecer</span></label></div><div class=\"ds-caixa\"><textarea rows=\"1\" placeholder=\"Pergunte sobre as normas\"></textarea><div class=\"ds-acoes-caixa\"><button class=\"ds-anexar\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.5 9.5l-4.8 4.8a3 3 0 01-4.2-4.2l5.3-5.3a2 2 0 012.8 2.8l-5.2 5.2a1 1 0 01-1.4-1.4l4.6-4.6\"/></svg> Anexar processo</button><span class=\"ds-dica\">Enter envia · Shift+Enter quebra a linha</span><button class=\"ds-enviar\" type=\"submit\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 15.5v-11M5.5 9L10 4.5 14.5 9\"/></svg> Enviar</button></div></div></form>",
+      "css": ".ds-compositor { max-width: calc(68ch + 32px); padding: 10px 16px 16px; border-top: 1px solid var(--fio); font-family: var(--ui); color: var(--tinta); } .ds-modos { display: flex; gap: 2px; margin-bottom: 6px; } .ds-modos label { position: relative; } .ds-modos input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; } .ds-modos span { display: block; padding: 4px 8px; font-size: 0.8125rem; color: var(--tinta-2); border-bottom: 2px solid transparent; transition: color var(--t-rapido, 150ms) var(--curva, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-modos label:hover span { color: var(--tinta); } .ds-modos input:checked + span { color: var(--tinta); font-weight: 600; border-bottom-color: var(--tinta); } .ds-modos input:focus-visible + span { outline: 2px solid var(--remissao); outline-offset: 2px; border-radius: 2px; } .ds-caixa { border: 1px solid var(--fio); border-radius: 6px; background: var(--papel); transition: border-color var(--t-rapido, 150ms) var(--curva, cubic-bezier(0.16, 1, 0.3, 1)); } .ds-caixa:hover { border-color: var(--tinta-2); } .ds-caixa:focus-within { border-color: var(--remissao); box-shadow: 0 0 0 1px var(--remissao); } .ds-caixa textarea { display: block; width: 100%; min-height: 48px; padding: 12px 14px 4px; border: 0; background: none; resize: none; font: 400 0.9375rem/1.5 var(--ui); color: var(--tinta); } .ds-caixa textarea:focus-visible { outline: none; } .ds-caixa textarea::placeholder { color: var(--tinta-2); } .ds-acoes-caixa { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; } .ds-dica { margin-left: auto; font-size: 0.75rem; color: var(--tinta-2); } .ds-anexar, .ds-enviar { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 4px; font: 600 0.8125rem/1 var(--ui); cursor: pointer; } .ds-anexar { border: 1px solid var(--fio); background: var(--papel); color: var(--tinta); } .ds-anexar:hover { border-color: var(--tinta-2); } .ds-enviar { padding: 0 12px; border: 1px solid var(--tinta); background: var(--tinta); color: var(--papel); } .ds-anexar:focus-visible, .ds-enviar:focus-visible { outline: 2px solid var(--remissao); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Texto Compilado",
+    "overview": "A interface é uma página de lei compilada, não um chat. O servidor lê a resposta como lê a legislação no expediente: parágrafos em corpo de texto serifado, a citação entra no fluxo como remissão sublinhada, e os avisos ficam à margem como notas de redação. A pergunta vira linha de título; a resposta vira texto normativo; o dispositivo citado abre ao lado, num painel em papel levemente mais escuro, com rótulo, norma, situação de vigência, trilha hierárquica e o texto do artigo.\n\nO sistema é plano e sóbrio. Papel branco quente, tinta preta-azulada e um único azul institucional que significa sempre a mesma coisa: \"isto leva a outro texto\". A separação entre blocos é feita por fios de 1px e por um único degrau tonal de papel, nunca por sombras ou cartões flutuantes. A densidade é de ferramenta de trabalho diário: medida de leitura de 68ch, espaçamento em múltiplos de 4px, tipografia de interface em 13 a 15px e corpo de texto em 17px para leitura prolongada.\n\nA identidade oficial (brasão, cores institucionais) não foi fornecida e não é inventada: a casa se apresenta só pelo nome \"Controle Interno · SEINFRA\", em texto. O modo escuro existe e segue `prefers-color-scheme`, mantendo os mesmos papéis com valores próprios.",
+    "keyCharacteristics": [
+      "Duas vozes tipográficas: serifa de texto para conteúdo normativo, sans de sistema para a interface.",
+      "Um só acento cromático (`--remissao`), reservado a remissões, links, foco e progresso.",
+      "Fios de 1px (`--fio`) e um degrau tonal (`--papel-2`) no lugar de sombras.",
+      "Avisos em faixa de nota âmbar com fio à esquerda, sempre visíveis, nunca recolhidos.",
+      "Texto revogado marcado por riscado, como no texto compilado.",
+      "Cantos discretos (4px), ícones desenhados num só traço de 1.5px."
+    ],
+    "rules": [
+      {
+        "name": "A Regra da Remissão Única",
+        "body": "`--remissao` é o único acento e significa sempre \"leva a outro texto ou ao foco\". Não pinta superfícies, não preenche o botão primário, não decora títulos.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra da Nota à Margem",
+        "body": "O âmbar é exclusivo dos avisos; o vermelho, de erro e revogação. Nenhum aviso é rebaixado a tooltip, ícone solto ou texto cinza.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra do Riscado",
+        "body": "Dispositivo revogado aparece riscado (fio de 1px), acompanhado do rótulo \"revogada\" em `--erro`, como no texto compilado.",
+        "section": "colors"
+      },
+      {
+        "name": "A Regra das Duas Vozes",
+        "body": "Serifa para o que é texto (resposta, pergunta, artigo, nome de norma); sans para o que é comando ou dado de interface. Um parágrafo normativo nunca sai em sans, e um botão nunca sai em serifa.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra do Rótulo em Negrito",
+        "body": "O rótulo do dispositivo abre o parágrafo em peso 650, como na publicação oficial; o resto do parágrafo segue em 400.",
+        "section": "typography"
+      },
+      {
+        "name": "A Regra da Medida",
+        "body": "Nenhum texto de leitura ultrapassa 68ch (`--leitura`); a página de norma limita cabeçalho a 72ch e texto a 68ch.",
+        "section": "layout"
+      },
+      {
+        "name": "A Regra do Fio",
+        "body": "Bloco se separa de bloco por um fio de 1px ou por um degrau de papel. Se uma separação parece precisar de sombra, ela precisa de um fio.",
+        "section": "elevation"
+      },
+      {
+        "name": "A Regra da Gaveta Plana",
+        "body": "Gavetas (painel, conversas) deslizam sobre o conteúdo sem sombra e sem véu; a borda é o próprio fio de 1px.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** compor toda resposta como texto: pergunta em title serifado, corpo em serifa 1.0625rem/1.6 limitado a 68ch.",
+      "**Do** usar `--remissao` só para remissões, links, ações de texto, foco e progresso.",
+      "**Do** separar blocos com fios de 1px em `--fio` e usar `--papel-2` como único degrau tonal.",
+      "**Do** mostrar todo aviso como nota à margem (`--nota-fundo` + fio `--nota-fio` + ícone de alerta), acima do corpo da resposta.",
+      "**Do** riscar dispositivos revogados e acompanhar com o rótulo \"revogada\" em `--erro`.",
+      "**Do** desenhar ícones novos na grade 20×20 com traço de 1.5px e pontas arredondadas, em `currentColor`.",
+      "**Do** animar só transições de estado curtas: `--t-rapido` (150ms) para cor e borda, `--t-estado` (220ms) para gavetas e progresso, sempre com `--curva`, e respeitar `prefers-reduced-motion`.",
+      "**Do** definir cada cor nova como propriedade em `:root` com contraparte no bloco de modo escuro."
+    ],
+    "donts": [
+      "**Don't** usar balões, avatares, bolhas alternadas ou chips soltos para mensagens; a conversa é pergunta e texto.",
+      "**Don't** usar sombras de elevação, cartões flutuantes ou desfoque; o único `box-shadow` admitido é o anel de foco do compositor.",
+      "**Don't** preencher botões ou superfícies com `--remissao`; o botão primário é `--tinta`.",
+      "**Don't** usar âmbar fora de avisos nem vermelho fora de erro, perigo e revogação.",
+      "**Don't** compor texto normativo em sans nem controles de interface em serifa.",
+      "**Don't** inventar brasão, logotipo ou cores oficiais; a casa aparece só como \"Controle Interno · SEINFRA\", em texto.",
+      "**Don't** usar emoji ou caracteres de texto como ícone; ícones são SVG desenhados.",
+      "**Don't** arredondar além de 6px."
+    ]
+  }
+}
