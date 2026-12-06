@@ -214,3 +214,12 @@ def test_modelo_reserva_assume_quando_o_principal_fica_sem_cota():
     ev = list(GeminiLLM(cli, dormir=lambda s: None, reserva="reserva").gerar("s", [Turno("usuario", texto="x")], [], "principal"))
     assert cli.modelos == ["principal", "reserva"]  # 429 não repete no mesmo modelo, vai direto ao reserva
     assert any(isinstance(e, AvisoModelo) and "sem cota" in e.texto for e in ev)
+
+
+def test_gemini_aceita_esforco_e_ignora_bruto_do_turno():
+    def enviado(bruto):
+        cli = ClienteFalso([_chunk(_parte("ok"))])
+        turnos = [Turno("usuario", texto="oi"), Turno("modelo", texto="x", bruto=bruto), Turno("usuario", texto="e?")]
+        list(GeminiLLM(cli).gerar("s", turnos, [], "m", esforco="parecer"))
+        return [(c.role, [p.text for p in c.parts]) for c in cli.recebido.contents]
+    assert enviado(["claude"]) == enviado(None)

@@ -8,10 +8,19 @@ from ..busca.hibrida import Resultado
 from ..busca.referencias import Referencia, extrair_referencias, resolver
 from .ferramentas import ContextoFerramentas, declaracoes, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
-from .llm import AvisoModelo, ErroModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, TextoParcial, Turno
+from .llm import (AvisoModelo, ErroModelo, Esforco, ModeloLLM, PedidoFerramenta, RespostaFerramenta, RodadaBruta,
+                  TextoParcial, Turno)
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
+MODOS_ESFORCO_PARECER = {"parecer", "checklist", "nota_tecnica"}
+
+
+def esforco_do_modo(modo: str | None) -> Esforco:
+    """Profundidade de raciocínio pedida ao provedor (o Claude usa; o Gemini ignora)."""
+    if modo in MODOS_ESFORCO_PARECER:
+        return "parecer"
+    return "analise" if modo == "analise" else "consulta"
 # "fls. 23", "fl. 7", "folhas 10 a 12", "pág. 4", "páginas 3-5", "p. 9"
 _SEP_FOLHAS = r"(?:,|\be\b|/|-|–|\ba\b|\bà\b|\baté\b)"
 _RE_FOLHAS = re.compile(rf"\b(?:fls?\.?|folhas?|p[áa]gs?\.?|p[áa]ginas?|p\.)\s*(\d+(?:\s*{_SEP_FOLHAS}\s*\d+)*)",
@@ -212,8 +221,8 @@ class Agente:
         try:
             while True:
                 ferramentas = declaracoes(ctx) if rodadas < self.max_rodadas else []
-                texto_rodada, pedidos = "", []
-                for ev in self.modelo.gerar(sistema, turnos, ferramentas, nome_modelo):
+                texto_rodada, pedidos, bruto = "", [], None
+                for ev in self.modelo.gerar(sistema, turnos, ferramentas, nome_modelo, esforco=esforco_do_modo(modo)):
                     if isinstance(ev, TextoParcial):
                         texto_rodada += ev.texto
                         yield EventoTexto(ev.texto)
@@ -221,10 +230,12 @@ class Agente:
                         pedidos.append(ev.chamada)
                     elif isinstance(ev, AvisoModelo):
                         avisos.append(ev.texto)
+                    elif isinstance(ev, RodadaBruta):
+                        bruto = ev.conteudo
                 resposta += texto_rodada
                 if not pedidos:
                     break
-                turnos.append(Turno("modelo", texto=texto_rodada or None, chamadas=pedidos))
+                turnos.append(Turno("modelo", texto=texto_rodada or None, chamadas=pedidos, bruto=bruto))
                 respostas = []
                 for chamada in pedidos:
                     yield EventoFerramenta(chamada.nome, chamada.args)

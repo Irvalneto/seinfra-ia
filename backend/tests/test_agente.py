@@ -2,9 +2,9 @@ import pytest
 
 from types import SimpleNamespace
 
-from seinfra.agente.agente import Agente, aviso_vigencia
+from seinfra.agente.agente import Agente, aviso_vigencia, esforco_do_modo
 from seinfra.agente.harness import HARNESS_PADRAO, carregar_harness
-from seinfra.agente.llm import ChamadaFerramenta, ErroModelo, FimModelo, ModeloFalso, PedidoFerramenta, TextoParcial
+from seinfra.agente.llm import ChamadaFerramenta, ErroModelo, FimModelo, ModeloFalso, PedidoFerramenta, RodadaBruta, TextoParcial
 from seinfra.agente.textos import AVISO_MINUTA
 from seinfra.busca.embeddings import FakeEmbedder
 from seinfra.config import Settings
@@ -239,3 +239,20 @@ def test_intervalo_longo_de_folhas_nao_lidas_gera_um_aviso(agente_com_doc):
     ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=1, fim=3), _texto("Ver fls. 1 a 300.")])
     assert [a for a in ev[-1].avisos if "Página" in a] == [
         "Páginas 1 a 300 do processo citadas sem terem sido lidas por inteiro. Confira antes de usar."]
+
+
+def test_esforco_por_modo():
+    assert esforco_do_modo(None) == "consulta"
+    assert esforco_do_modo("consulta") == "consulta"
+    assert esforco_do_modo("analise") == "analise"
+    for m in ("parecer", "checklist", "nota_tecnica"):
+        assert esforco_do_modo(m) == "parecer"
+
+
+def test_agente_passa_esforco_e_guarda_rodada_bruta(agente):
+    modelo = ModeloFalso([[PedidoFerramenta(ChamadaFerramenta("listar_normas", {}, id="c1")), RodadaBruta(["bloco"]), FimModelo()],
+                          _texto("Resumo.")])
+    list(agente(modelo).responder("x", [], modo="checklist"))
+    assert modelo.chamadas[0]["esforco"] == "parecer"
+    turno_modelo = modelo.chamadas[1]["turnos"][-2]
+    assert turno_modelo.papel == "modelo" and turno_modelo.bruto == ["bloco"]
