@@ -108,6 +108,30 @@ gcloud compute ssh seinfra-ia --zone=southamerica-east1-a --command \
 
 Recomendado: baixe uma cópia por semana e guarde fora do Google Cloud. Os documentos enviados ficam no volume `seinfra_uploads`; o banco guarda o texto extraído deles.
 
+### Restaurar uma cópia
+
+Isso **substitui** todo o banco atual pelo conteúdo da cópia (usuários, conversas e processos).
+
+1. Se a cópia está no seu computador, envie-a primeiro ao Cloud Shell (menu **⋮ → Fazer upload**) e de lá para a VM:
+
+   ```bash
+   gcloud compute scp seinfra-backup.sql.gz seinfra-ia:~ --zone=southamerica-east1-a
+   ```
+
+   Numa VM nova (depois de "Desligar e apagar"), faça antes os passos 2 e 3: a instalação cria uma configuração nova, com senha do banco nova, e a cópia não depende dela. As chaves das APIs são pedidas de novo.
+
+2. Dentro da VM:
+
+   ```bash
+   cd /opt/seinfra-ia/deploy
+   sudo docker compose stop backend frontend backup
+   sudo docker compose exec -T db psql -q -U postgres -c 'DROP DATABASE seinfra' -c 'CREATE DATABASE seinfra'
+   gunzip -c ~/seinfra-backup.sql.gz | sudo docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d seinfra
+   sudo docker compose up -d --wait
+   ```
+
+Os documentos enviados (volume `seinfra_uploads`) não estão na cópia; o texto extraído deles, sim.
+
 ## Usar um domínio próprio
 
 1. No DNS do domínio (por exemplo, `ia.seinfra.belem.pa.gov.br`), crie um registro **A** apontando para o IP da VM.
@@ -127,7 +151,7 @@ O Claude como provedor ainda precisa de uma verificação com a chave real (veja
 
 1. Na VM, edite `/opt/seinfra-ia/deploy/.env` com `sudo nano .env`:
    - tire o `#` da linha `ANTHROPIC_API_KEY=` e cole a chave depois do `=`;
-   - para o Claude responder às perguntas, mude `SEINFRA_PROVEDOR=claude`. Com o Gemini como principal e a chave da Anthropic presente, o Claude vira o reserva automático.
+   - para o Claude responder às perguntas, tire também o `#` da linha `SEINFRA_PROVEDOR=claude`. Sem isso, o Gemini continua como principal e, com a chave da Anthropic presente, o Claude vira o reserva automático.
 2. Aplique: `sudo docker compose up -d`.
 
 ## Desligar e apagar

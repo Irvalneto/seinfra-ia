@@ -45,10 +45,35 @@ grep -q '^event: fim' "$tmp/sse" || falha "SSE sem evento fim"
 # 7. backup
 dc exec -T backup /backup.sh >/dev/null || falha "backup.sh"
 # shellcheck disable=SC2016  # expandido dentro do contêiner
-dc exec -T backup sh -c 'f=$(ls -t /backups/seinfra-*.sql.gz | head -1); test -s "$f" && gzip -t "$f"' || falha "backup vazio ou corrompido"
+dc exec -T backup sh -c 'f=$(ls -t /backups/seinfra-*.sql.gz | head -1); gzip -t "$f" && zcat "$f" | tail -8 | grep -q "dump complete"' \
+  || falha "backup incompleto ou corrompido"
+# 7b. dump que falha (senha errada) não vira cópia "válida" nem conta como sucesso
+antes=$(dc exec -T backup sh -c 'ls /backups | wc -l')
+! dc exec -T -e PGPASSWORD=errada backup /backup.sh >/dev/null 2>&1 || falha "backup com dump falho saiu com sucesso"
+[ "$(dc exec -T backup sh -c 'ls /backups | wc -l')" = "$antes" ] || falha "backup com dump falho deixou arquivo"
+# 7c. indexação: o cache de embeddings é gravável e sobrevive entre contêineres (rodada diária)
+dc run --rm -T -e SEINFRA_FAKE_EMBEDDER=1 backend seinfra-corpus indexar --ids lcp-131-2009 >"$tmp/idx" 2>&1 \
+  || { cat "$tmp/idx" >&2; falha "indexar"; }
+[ -n "$(dc run --rm -T backend sh -c 'ls /app/corpus/_embeddings/fake 2>/dev/null | head -1')" ] \
+  || falha "cache de embeddings perdido entre contêineres"
+[ -n "$(dc run --rm -T backend sh -c 'ls /app/corpus/_embeddings/gemini-embedding-001 | head -1')" ] \
+  || falha "volume de embeddings sem o cache do repositório"
 # 8. reinício preserva os dados
 dc down >/dev/null 2>&1
 dc up -d --wait >/dev/null 2>&1 || falha "não subiu de novo"
 rm -f "$tmp/cj"
 [ "$(entrar)" = "200" ] || falha "login depois do reinício"
+# 9. restauração, com os comandos do LEIAME: um usuário criado depois da cópia some
+# shellcheck disable=SC2016  # expandido dentro do contêiner
+dc exec -T backup sh -c 'cat "$(ls -t /backups/seinfra-*.sql.gz | head -1)"' >"$tmp/copia.sql.gz"
+printf 'senha-de-teste-2\nsenha-de-teste-2\n' | dc run --rm -T backend seinfra-admin criar-usuario --email u2@seinfra.br --nome U2 >/dev/null 2>&1
+usuarios() { dc exec -T db psql -U postgres -d seinfra -tAc 'select count(*) from usuarios'; }
+[ "$(usuarios)" = "2" ] || falha "segundo usuário"
+dc stop backend frontend backup >/dev/null 2>&1
+dc exec -T db psql -q -U postgres -c 'DROP DATABASE seinfra' -c 'CREATE DATABASE seinfra' >/dev/null || falha "recriar banco"
+gunzip -c "$tmp/copia.sql.gz" | dc exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d seinfra >/dev/null || falha "restaurar"
+dc up -d --wait >/dev/null 2>&1 || falha "não subiu depois de restaurar"
+[ "$(usuarios)" = "1" ] || falha "restauração não voltou ao estado da cópia"
+rm -f "$tmp/cj"
+[ "$(entrar)" = "200" ] || falha "login depois de restaurar"
 echo "pilha: ok"

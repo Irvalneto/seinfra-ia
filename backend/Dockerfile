@@ -26,7 +26,7 @@ RUN apt-get update \
 WORKDIR /app/backend
 COPY --from=dependencias /app/backend /app/backend
 COPY harness /app/harness
-COPY corpus /app/corpus
+COPY --chown=seinfra:seinfra corpus /app/corpus
 ENV PATH=/app/backend/.venv/bin:$PATH PYTHONUNBUFFERED=1 SEINFRA_UPLOADS_DIR=/dados/uploads
 USER seinfra
 EXPOSE 8000

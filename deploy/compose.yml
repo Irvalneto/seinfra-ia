@@ -33,6 +33,8 @@ services:
       SEINFRA_COOKIE_SEGURO: "true"
     volumes:
       - uploads:/dados/uploads
+      # cache de embeddings: a rodada diária (docker compose run) continua de onde parou
+      - embeddings:/app/corpus/_embeddings
     depends_on:
       db:
         condition: service_healthy
@@ -80,6 +82,7 @@ services:
 volumes:
   pgdata:
   uploads:
+  embeddings:
   caddy_data:
   caddy_config:
   backups:
