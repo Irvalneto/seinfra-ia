@@ -35,9 +35,12 @@ def _traduzir_erro(e: Exception) -> ErroModelo:
     if isinstance(e, ErroModelo):
         return e
     if isinstance(e, anthropic.APIStatusError):
-        if e.status_code == 429:  # cota: o outro provedor (com cota própria) pode atender
+        # erro que chega como evento SSE depois do 200: o tipo está no corpo, não no status
+        corpo = e.body if isinstance(e.body, dict) else {}
+        tipo = (corpo.get("error") or {}).get("type") if isinstance(corpo.get("error"), dict) else None
+        if e.status_code == 429 or tipo == "rate_limit_error":  # cota: o outro provedor (com cota própria) pode atender
             return ErroModelo(ERRO_COTA_CLAUDE, True, sobrecarga=True)
-        if e.status_code >= 500:  # 500/503/529 (sobrecarga)
+        if e.status_code >= 500 or tipo in ("overloaded_error", "api_error"):  # 500/503/529 (sobrecarga)
             return ErroModelo(ERRO_SEM_RESPOSTA_CLAUDE, True, sobrecarga=True)
         return ErroModelo(ERRO_CLAUDE.format(status=e.status_code), False)
     if isinstance(e, anthropic.APIConnectionError):  # inclui tempo esgotado
@@ -110,6 +113,12 @@ class ClaudeLLM:
         }
         if ferramentas:
             pedido["tools"] = [_ferramenta(d) for d in ferramentas]
+        else:
+            # a API recusa tool_use/tool_result no histórico sem ferramentas declaradas: declara e desliga
+            usadas = list(dict.fromkeys(c.nome for t in turnos if t.papel == "modelo" for c in t.chamadas))
+            if usadas:
+                pedido["tools"] = [{"name": n, "input_schema": {"type": "object"}} for n in usadas]
+                pedido["tool_choice"] = {"type": "none"}
         declaracoes = {d["name"]: d for d in ferramentas}
         estado = {"emitiu": False}
         for tentativa in range(len(ESPERAS_REPETICAO) + 1):
@@ -118,7 +127,7 @@ class ClaudeLLM:
                 break
             except Exception as e:  # noqa: BLE001 — erros da API/rede viram mensagem em português
                 erro = _traduzir_erro(e)
-                cota = getattr(e, "status_code", None) == 429
+                cota = erro.mensagem_usuario == ERRO_COTA_CLAUDE
                 # só repete se nada foi mostrado; cota (429) não melhora em segundos
                 if erro.temporario and not estado["emitiu"] and not cota and tentativa < len(ESPERAS_REPETICAO):
                     self._dormir(ESPERAS_REPETICAO[tentativa])
@@ -127,29 +136,35 @@ class ClaudeLLM:
         yield FimModelo()
 
     def _uma_chamada(self, pedido: dict, modelo: str, declaracoes: dict, estado: dict) -> Iterator[EventoModelo]:
+        avisou_fallback = False
         with self._client.beta.messages.stream(**pedido) as stream:
             try:
                 for ev in stream:
-                    if getattr(ev, "type", None) == "text" and ev.text:
+                    tipo = getattr(ev, "type", None)
+                    if tipo == "text" and ev.text:
                         estado["emitiu"] = True
                         yield TextoParcial(ev.text)
+                    elif tipo == "content_block_start" and getattr(ev.content_block, "type", None) == "fallback":
+                        # outro modelo assumiu: o aviso sai já, para nenhum erro posterior escondê-lo
+                        avisou_fallback = True
+                        yield AvisoModelo(AVISO_FALLBACK.format(pedido=modelo, servido=ev.content_block.to.model))
             except ValueError as e:  # JSON de entrada de ferramenta ilegível no stream
                 raise ErroModelo(ERRO_FERRAMENTA_INVALIDA, True) from e
             msg = stream.get_final_message()
+        iteracoes = getattr(getattr(msg, "usage", None), "iterations", None) or []
+        if not avisou_fallback and any(getattr(it, "type", None) == "fallback_message" for it in iteracoes):
+            yield AvisoModelo(AVISO_FALLBACK.format(pedido=modelo, servido=msg.model))
         motivo = msg.stop_reason
         if motivo == "refusal":
             raise ErroModelo(ERRO_RECUSA, False)
         if motivo != "max_tokens" and motivo not in _FIM_NORMAL:
             raise ErroModelo(f"O Claude interrompeu a resposta ({motivo}). Reformule a pergunta e tente de novo.", False)
-        avisos = []
-        iteracoes = getattr(getattr(msg, "usage", None), "iterations", None) or []
-        if any(getattr(it, "type", None) == "fallback_message" for it in iteracoes):
-            avisos.append(AvisoModelo(AVISO_FALLBACK.format(pedido=modelo, servido=msg.model)))
-        pedidos = []
+        conteudo = _depois_da_fronteira(list(msg.content))
+        avisos, pedidos = [], []
         if motivo == "max_tokens":  # um tool_use cortado teria argumentos pela metade: nenhum roda
             avisos.append(AvisoModelo(AVISO_TRUNCADA_CLAUDE))
         else:
-            for b in msg.content:
+            for b in conteudo:
                 if getattr(b, "type", None) != "tool_use":
                     continue
                 if not _entrada_valida(b.input, declaracoes.get(b.name)):
@@ -157,4 +172,17 @@ class ClaudeLLM:
                 pedidos.append(PedidoFerramenta(ChamadaFerramenta(b.name, dict(b.input), b.id)))
         yield from avisos
         yield from pedidos
-        yield RodadaBruta(msg.content)
+        yield RodadaBruta(conteudo)
+
+
+_SO_ANTES_DA_FRONTEIRA = {"thinking", "redacted_thinking", "tool_use", "server_tool_use"}
+
+
+def _depois_da_fronteira(conteudo: list) -> list:
+    """Após um fallback no meio da resposta, raciocínio e chamadas de ferramenta do modelo que recusou (antes do
+    último bloco `fallback`) não valem nem são reenviados; o texto e o próprio bloco `fallback` ficam no lugar."""
+    fronteiras = [i for i, b in enumerate(conteudo) if getattr(b, "type", None) == "fallback"]
+    if not fronteiras:
+        return conteudo
+    ultima = fronteiras[-1]
+    return [b for i, b in enumerate(conteudo) if i >= ultima or getattr(b, "type", None) not in _SO_ANTES_DA_FRONTEIRA]

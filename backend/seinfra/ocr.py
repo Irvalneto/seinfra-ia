@@ -71,6 +71,8 @@ class ClaudeOcr:
             raise CotaOcrEsgotada("limite de uso do Claude atingido") from e
         if resp.stop_reason == "refusal":  # só esta página vai à reserva
             raise RuntimeError("o Claude recusou ler esta página")
+        if resp.stop_reason == "max_tokens":  # texto cortado não pode ser gravado como página completa
+            raise RuntimeError("leitura do Claude cortada por tamanho")
         return "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
 
 

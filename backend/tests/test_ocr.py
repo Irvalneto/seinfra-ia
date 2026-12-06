@@ -163,3 +163,9 @@ def test_criar_ocr_claude_tem_tesseract_de_reserva(monkeypatch):
     s.ocr = "claude"
     o = criar_ocr(s, object(), cliente_claude=object())
     assert isinstance(o, OcrComReserva) and isinstance(o._principal, ClaudeOcr) and isinstance(o._reserva, TesseractOcr)
+
+
+def test_claude_ocr_cortado_por_tamanho_vai_a_reserva():  # revisão final M4 (promovida)
+    from seinfra.ocr import ClaudeOcr
+    o = OcrComReserva(ClaudeOcr(ClienteOcrClaude(_resposta("metade", motivo="max_tokens")), "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1"

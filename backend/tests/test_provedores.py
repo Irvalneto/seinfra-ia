@@ -105,3 +105,7 @@ def test_timeout_aceita_nome_antigo_e_novo(config, monkeypatch):
 def test_provedor_e_dataclass_simples():
     p = Provedor("claude", object(), "c1", "c2")
     assert p.rotulo == "Claude" and p.modelo_parecer == "c2"
+
+
+def test_reserva_vazia_e_automatica(config):  # revisão final M2 (promovida)
+    assert config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR_RESERVA="").provedor_reserva is None

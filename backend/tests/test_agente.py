@@ -342,3 +342,8 @@ def test_aviso_de_modelo_da_tentativa_descartada_nao_fica(agente):
     p, r = _provedores([[AvisoModelo("aviso do principal"), _sobrecarga()]], [_texto("Resposta.")])
     fim = list(agente(p, reserva=r).responder("x", []))[-1]
     assert "aviso do principal" not in fim.avisos
+
+
+def test_resposta_vazia_nao_culpa_o_gemini(agente):  # revisão final I5
+    ev = list(agente(ModeloFalso([[FimModelo()]])).responder("x", []))
+    assert ev[-2].tipo == "erro" and "Gemini" not in ev[-2].mensagem

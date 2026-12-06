@@ -249,3 +249,76 @@ def test_erro_definitivo_nao_vaza_detalhes():
 def test_cliente_claude_tem_timeout_e_sem_repeticoes_do_sdk():
     cli = criar_cliente_claude(NS(anthropic_api_key="via-proxy", llm_timeout_s=30))
     assert cli.timeout == 30 and cli.max_retries == 0
+
+
+# --- revisão final do Plano 5 ---
+
+def _sse_erro(tipo):
+    """Erro que chega como evento SSE depois do 200: o SDK levanta APIStatusError com status_code 200."""
+    resp = httpx.Response(200, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    return anthropic.APIStatusError(tipo, response=resp, body={"type": "error", "error": {"type": tipo, "message": "x"}})
+
+
+def test_sobrecarga_em_evento_sse_depois_do_200_e_sobrecarga_e_repete():  # revisão final I1
+    dormidas = []
+    llm, cli = _llm([([_sse_erro("overloaded_error")], _final())] * 3, dormidas)
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert e.value.sobrecarga is True and e.value.mensagem_usuario == ERRO_SEM_RESPOSTA_CLAUDE
+    assert dormidas == [2, 5] and "200" not in e.value.mensagem_usuario
+
+
+def test_cota_em_evento_sse_nao_repete():  # revisão final I1
+    llm, cli = _llm([([_sse_erro("rate_limit_error")], _final())])
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert e.value.sobrecarga is True and e.value.mensagem_usuario == ERRO_COTA_CLAUDE and len(cli.pedidos) == 1
+
+
+def test_sem_ferramentas_com_historico_de_ferramentas_declara_e_desliga():  # revisão final I2
+    turnos = [Turno("usuario", texto="liste"), Turno("modelo", chamadas=[ChamadaFerramenta("listar_normas", {}, "t1")]),
+              Turno("ferramenta", respostas=[RespostaFerramenta("listar_normas", {}, "t1")])]
+    llm, cli = _llm([([], _final(_texto("ok")))])
+    _gerar(llm, turnos=turnos)
+    kw = cli.pedidos[0]
+    assert [t["name"] for t in kw["tools"]] == ["listar_normas"] and kw["tool_choice"] == {"type": "none"}
+
+
+def test_fallback_no_meio_so_usa_ferramentas_e_raciocinio_depois_da_fronteira():  # revisão final I3
+    fb = NS(type="fallback", from_=NS(model=MODELO), to=NS(model="claude-opus-5"))
+    antes_tool = _tool("ler_dispositivo", {"norma_id": "x"}, "toolu_a")
+    pensou = NS(type="thinking", thinking="", signature="s")
+    texto = _texto("Parte")
+    depois = _tool("ler_dispositivo", {"norma_id": "lei-14133-2021", "artigo": "125"}, "toolu_b")
+    final = _final(pensou, texto, antes_tool, fb, depois, motivo="tool_use", modelo="claude-opus-5",
+                   iteracoes=[NS(type="message"), NS(type="fallback_message")])
+    llm, _ = _llm([([texto], final)])
+    ev = _gerar(llm, ferramentas=DECLARACOES)
+    assert [e.chamada.id for e in ev if isinstance(e, PedidoFerramenta)] == ["toolu_b"]
+    [bruto] = [e.conteudo for e in ev if isinstance(e, RodadaBruta)]
+    assert bruto == [texto, fb, depois]
+
+
+def test_aviso_de_fallback_sai_mesmo_quando_a_rodada_termina_em_recusa():  # revisão final I4
+    fb = NS(type="fallback", from_=NS(model=MODELO), to=NS(model="claude-opus-5"))
+    final = _final(fb, _texto("mais"), motivo="refusal", modelo="claude-opus-5",
+                   iteracoes=[NS(type="message"), NS(type="fallback_message")])
+    llm, _ = _llm([([NS(type="content_block_start", content_block=fb), _texto("mais")], final)])
+    recebidos = []
+    with pytest.raises(ErroModelo):
+        for e in llm.gerar("s", [Turno("usuario", texto="oi")], [], MODELO):
+            recebidos.append(e)
+    avisos = [e for e in recebidos if isinstance(e, AvisoModelo)]
+    assert avisos == [AvisoModelo(AVISO_FALLBACK.format(pedido=MODELO, servido="claude-opus-5"))]
+
+
+def test_aviso_de_fallback_sai_antes_de_erro_de_rede():  # revisão final I4
+    fb = NS(type="fallback", from_=NS(model=MODELO), to=NS(model="claude-opus-5"))
+    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    llm, _ = _llm([([NS(type="content_block_start", content_block=fb), _texto("mais"),
+                     anthropic.APIConnectionError(request=req)], _final())])
+    recebidos = []
+    with pytest.raises(ErroModelo):
+        for e in llm.gerar("s", [Turno("usuario", texto="oi")], [], MODELO):
+            recebidos.append(e)
+    assert AvisoModelo(AVISO_FALLBACK.format(pedido=MODELO, servido="claude-opus-5")) in recebidos

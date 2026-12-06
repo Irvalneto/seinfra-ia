@@ -33,7 +33,7 @@ _RE_FOLHAS = re.compile(rf"\b(?:fls?\.?|folhas?|p[áa]gs?\.?|p[áa]ginas?|p\.)\s
 _RE_TOKEN_FOLHAS = re.compile(r"\d+|/|-|–|\ba\b|\bà\b|\baté\b", re.IGNORECASE)
 MAX_INTERVALO_FOLHAS = 50
 AVISO_HISTORICO_CORTADO = "Parte do histórico da conversa não foi enviada ao modelo por tamanho."
-ERRO_RESPOSTA_VAZIA = "O Gemini não devolveu resposta. Tente reformular a pergunta."
+ERRO_RESPOSTA_VAZIA = "O modelo não devolveu resposta. Tente reformular a pergunta."
 _NOME_TIPO = {"lei": "Lei", "lc": "Lei Complementar", "decreto": "Decreto", "decreto-lei": "Decreto-Lei",
               "in": "IN", "resolucao": "Resolução", "ra": "Resolução Administrativa", "ato": "Ato", "cf": "CF"}
 

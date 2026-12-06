@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     ocr: Literal["gemini", "tesseract", "claude"] = Field("gemini", alias="SEINFRA_OCR")
     cookie_seguro: bool = Field(True, alias="SEINFRA_COOKIE_SEGURO")
 
+    @field_validator("provedor_reserva", mode="before")
+    @classmethod
+    def _reserva_vazia_e_automatica(cls, v):
+        return None if isinstance(v, str) and not v.strip() else v
+
     @field_validator("embed_dim")
     @classmethod
     def _dim_fixa(cls, v: int) -> int:
