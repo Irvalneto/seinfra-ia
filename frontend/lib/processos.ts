@@ -17,12 +17,16 @@ export function useProcessos(conversaId: number) {
   const [erroAcao, setErroAcao] = useState("");
   const [enviando, setEnviando] = useState<{ nome: string; fracao: number } | null>(null);
   const [versao, setVersao] = useState(0);
+  const [falhas, setFalhas] = useState(0);
 
   const recarregar = useCallback(() => setVersao((v) => v + 1), []);
 
   useEffect(() => {
     const ctl = new AbortController();
-    api.get<DocumentoEnviado[]>(`/api/conversas/${conversaId}/documentos`, ctl.signal).then(setDocs, () => {});
+    api.get<DocumentoEnviado[]>(`/api/conversas/${conversaId}/documentos`, ctl.signal).then(setDocs, (e) => {
+      // Uma sondagem que falha (rede, backend reiniciando) agenda a próxima em vez de parar o acompanhamento.
+      if ((e as Error).name !== "AbortError") setFalhas((n) => n + 1);
+    });
     return () => ctl.abort();
   }, [conversaId, versao]);
 
@@ -31,7 +35,7 @@ export function useProcessos(conversaId: number) {
     if (!algumEmCurso) return;
     const t = setTimeout(recarregar, INTERVALO_SONDAGEM);
     return () => clearTimeout(t);
-  }, [algumEmCurso, docs, recarregar]);
+  }, [algumEmCurso, docs, falhas, recarregar]);
 
   const enviar = useCallback(async (arquivo: File) => {
     setErroEnvio("");

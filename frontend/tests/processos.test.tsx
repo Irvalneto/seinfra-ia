@@ -92,6 +92,17 @@ describe("processos anexados", () => {
     expect(listagens()).toBe(depois);
   });
 
+  it("uma sondagem que falha não para o acompanhamento", async () => {
+    lista = [doc({ status: "processando", paginas_processadas: 120 })];
+    render(<Area />);
+    expect(await screen.findByText("Processando 120 de 480 páginas")).toBeInTheDocument();
+    f.mockImplementationOnce(async () => json({ detail: "Bad Gateway" }, 502));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    lista = [doc({ status: "pronto", paginas_processadas: 480 })];
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(await screen.findByText(/Pronto/)).toBeInTheDocument();
+  });
+
   it("parcial mostra o motivo e permite reprocessar", async () => {
     lista = [doc({ status: "parcial", paginas_processadas: 480, erro: "3 páginas sem OCR." })];
     render(<Area />);

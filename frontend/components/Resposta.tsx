@@ -47,6 +47,8 @@ export function Resposta({ mensagem, documentos = mensagem.documentos ?? [], emA
       const m = href?.match(/^#remissao-(\d+)$/);
       if (m) {
         const alvo = alvos[Number(m[1])];
+        // "#remissao-N" escrito pelo próprio modelo, sem alvo nosso: fica como texto.
+        if (alvo === undefined) return <>{children}</>;
         return (
           <a href={href} className={s.remissao} data-lista={alvo === "lista" || undefined}
             onClick={(e) => { e.preventDefault(); aoAbrir?.(alvo, citacoes); }}>
@@ -69,7 +71,8 @@ export function Resposta({ mensagem, documentos = mensagem.documentos ?? [], emA
       )}
       {mensagem.conteudo && (
         <div className={`texto ${s.corpo}`}>
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentes}>{markdown}</ReactMarkdown>
+          {/* Sem imagens: um processo enviado pode induzir o modelo a escrever ![](https://…?dados) e o navegador buscaria sozinho. */}
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentes} disallowedElements={["img"]}>{markdown}</ReactMarkdown>
         </div>
       )}
       {documentos.length > 0 && (
