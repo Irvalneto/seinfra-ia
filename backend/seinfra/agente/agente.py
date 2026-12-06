@@ -10,6 +10,7 @@ from .ferramentas import ContextoFerramentas, declaracoes, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
 from .llm import (AvisoModelo, ErroModelo, Esforco, ModeloLLM, PedidoFerramenta, RespostaFerramenta, RodadaBruta,
                   TextoParcial, Turno)
+from .provedores import Provedor
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
@@ -117,9 +118,12 @@ def _descrever(ref: Referencia) -> str:
 
 
 class Agente:
-    def __init__(self, modelo: ModeloLLM, harness: Harness, conn, embedder, settings,
-                 max_rodadas: int = 8, orcamento_historico: int = 300_000):
-        self.modelo, self.harness, self.conn, self.embedder, self.settings = modelo, harness, conn, embedder, settings
+    def __init__(self, modelo: ModeloLLM | Provedor, harness: Harness, conn, embedder, settings,
+                 max_rodadas: int = 8, orcamento_historico: int = 300_000, reserva: Provedor | None = None):
+        if not isinstance(modelo, Provedor):  # um ModeloLLM solto é o Gemini com os modelos da configuração
+            modelo = Provedor("gemini", modelo, settings.chat_model, settings.parecer_model)
+        self.provedor, self.reserva = modelo, reserva
+        self.harness, self.conn, self.embedder, self.settings = harness, conn, embedder, settings
         self.max_rodadas, self.orcamento_historico = max_rodadas, orcamento_historico
 
     def _historico(self, historico: list[tuple[str, str]]) -> tuple[list[Turno], bool]:
@@ -211,7 +215,7 @@ class Agente:
         sistema = compor_prompt_sistema(self.harness, modo)
         if documentos:
             sistema += self._secao_documentos(documentos)
-        nome_modelo = self.settings.parecer_model if modo in MODOS_PARECER else self.settings.chat_model
+        nome_modelo = self.provedor.modelo_parecer if modo in MODOS_PARECER else self.provedor.modelo_consulta
         ctx = ContextoFerramentas(self.conn, self.embedder, self.harness, documentos_conversa=list(documentos or []))
         anteriores, cortou = self._historico(historico)
         turnos = anteriores + [Turno("usuario", texto=pergunta)]
@@ -222,7 +226,7 @@ class Agente:
             while True:
                 ferramentas = declaracoes(ctx) if rodadas < self.max_rodadas else []
                 texto_rodada, pedidos, bruto = "", [], None
-                for ev in self.modelo.gerar(sistema, turnos, ferramentas, nome_modelo, esforco=esforco_do_modo(modo)):
+                for ev in self.provedor.llm.gerar(sistema, turnos, ferramentas, nome_modelo, esforco=esforco_do_modo(modo)):
                     if isinstance(ev, TextoParcial):
                         texto_rodada += ev.texto
                         yield EventoTexto(ev.texto)

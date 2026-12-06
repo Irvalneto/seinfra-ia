@@ -50,31 +50,30 @@ class NovaMensagem(BaseModel):
 
 
 def _fabrica_padrao(settings: Settings) -> Callable:
-    from google import genai
-
     from ..agente.harness import HARNESS_PADRAO, carregar_harness
-    from ..agente.llm import GeminiLLM
+    from ..agente.llm import criar_cliente_gemini
+    from ..agente.provedores import criar_provedores
     from ..busca.embeddings import GeminiEmbedder
 
-    from ..agente.llm import criar_cliente_gemini
-
-    cliente = criar_cliente_gemini(settings)
+    cliente = criar_cliente_gemini(settings)  # os embeddings ficam no Gemini com qualquer provedor da conversa
+    principal, reserva = criar_provedores(settings, cliente_gemini=cliente)
     harness = carregar_harness(HARNESS_PADRAO)
-    llm = GeminiLLM(cliente, reserva=settings.modelo_reserva or None)
     embedder = GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
-    return lambda conn: Agente(llm, harness, conn, embedder, settings)
+    return lambda conn: Agente(principal, harness, conn, embedder, settings, reserva=reserva)
 
 
 def _processador_padrao(settings: Settings):
-    from ..agente.llm import GeminiLLM, criar_cliente_gemini
+    from ..agente.llm import criar_cliente_gemini
+    from ..agente.provedores import criar_provedores
     from ..busca.embeddings import GeminiEmbedder
     from ..ocr import criar_ocr
     from ..processos.processador import Processador
 
     cliente = criar_cliente_gemini(settings)
+    principal, _ = criar_provedores(settings, cliente_gemini=cliente)  # o sumário das peças usa o provedor da conversa
     return Processador(lambda: connect(settings.database_url), settings, lambda: criar_ocr(settings, cliente),
                        GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
-                       GeminiLLM(cliente, reserva=settings.modelo_reserva or None), settings.chat_model)
+                       principal.llm, principal.modelo_consulta)
 
 
 def _sse(tipo: str, dados: dict) -> str:
@@ -83,6 +82,10 @@ def _sse(tipo: str, dados: dict) -> str:
 
 def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None = None, processador=None) -> FastAPI:
     settings = settings or Settings()
+    if fabrica_agente is None:  # montagem real: sem a chave do provedor escolhido a aplicação não sobe
+        from ..agente.provedores import validar_chaves
+
+        validar_chaves(settings)
     estado = {"fabrica": fabrica_agente, "processador": processador, "iniciado": False}
 
     def obter_processador():

@@ -1,0 +1,107 @@
+import pytest
+
+from seinfra.agente.claude import ClaudeLLM
+from seinfra.agente.llm import GeminiLLM
+from seinfra.agente.provedores import ConfiguracaoInvalida, Provedor, criar_provedores, validar_chaves
+from seinfra.config import Settings
+
+VARIAVEIS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SEINFRA_PROVEDOR", "SEINFRA_PROVEDOR_RESERVA", "SEINFRA_OCR",
+             "SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S")
+CLIENTES = {"cliente_gemini": object(), "cliente_claude": object()}
+
+
+@pytest.fixture
+def config(monkeypatch):
+    for v in VARIAVEIS:
+        monkeypatch.delenv(v, raising=False)
+
+    def montar(**env):
+        for k, v in env.items():
+            monkeypatch.setenv(k, v)
+        return Settings(_env_file=None)
+    return montar
+
+
+def test_padrao_e_gemini_com_reserva_do_mesmo_provedor(config):
+    principal, reserva = criar_provedores(config(GEMINI_API_KEY="g"), **CLIENTES)
+    assert principal.nome == "gemini" and reserva is None
+    assert isinstance(principal.llm, GeminiLLM) and principal.llm._reserva == "gemini-3.5-flash-lite"
+    assert principal.modelo_consulta == "gemini-3.8-flash" and principal.rotulo == "Gemini"
+
+
+def test_com_as_duas_chaves_o_outro_provedor_e_reserva_e_sem_reserva_interna(config):
+    principal, reserva = criar_provedores(config(GEMINI_API_KEY="g", ANTHROPIC_API_KEY="a"), **CLIENTES)
+    assert principal.nome == "gemini" and principal.llm._reserva is None
+    assert reserva.nome == "claude" and isinstance(reserva.llm, ClaudeLLM) and reserva.rotulo == "Claude"
+
+
+def test_claude_principal_usa_modelos_e_esforcos_claude(config):
+    principal, reserva = criar_provedores(config(GEMINI_API_KEY="g", ANTHROPIC_API_KEY="a", SEINFRA_PROVEDOR="claude"),
+                                          **CLIENTES)
+    assert principal.nome == "claude" and principal.modelo_consulta == "claude-opus-5-5"
+    assert principal.modelo_parecer == "claude-opus-5-5"
+    assert principal.llm._esforcos == {"consulta": "low", "analise": "medium", "parecer": "high"}
+    assert reserva.nome == "gemini" and reserva.llm._reserva is None
+
+
+def test_esforcos_configuraveis(config):
+    s = config(GEMINI_API_KEY="g", ANTHROPIC_API_KEY="a", SEINFRA_PROVEDOR="claude", SEINFRA_CLAUDE_ESFORCO_PARECER="max")
+    assert criar_provedores(s, **CLIENTES)[0].llm._esforcos["parecer"] == "max"
+
+
+def test_reserva_nenhum_desliga_outro_provedor(config):
+    s = config(GEMINI_API_KEY="g", ANTHROPIC_API_KEY="a", SEINFRA_PROVEDOR_RESERVA="nenhum")
+    principal, reserva = criar_provedores(s, **CLIENTES)
+    assert reserva is None and principal.llm._reserva == "gemini-3.5-flash-lite"
+
+
+def test_reserva_igual_ao_principal_nao_cria_outra_camada(config):
+    s = config(GEMINI_API_KEY="g", ANTHROPIC_API_KEY="a", SEINFRA_PROVEDOR="claude", SEINFRA_PROVEDOR_RESERVA="claude")
+    assert criar_provedores(s, **CLIENTES)[1] is None
+
+
+def test_provedor_sem_chave_recusa_com_nome_da_variavel(config):
+    with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        criar_provedores(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR="claude"), **CLIENTES)
+
+
+def test_gemini_e_sempre_exigido_pelos_embeddings(config):
+    with pytest.raises(ConfiguracaoInvalida, match="GEMINI_API_KEY"):
+        validar_chaves(config(ANTHROPIC_API_KEY="a", SEINFRA_PROVEDOR="claude"))
+
+
+def test_reserva_explicita_sem_chave_recusa(config):
+    with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR_RESERVA="claude"))
+
+
+def test_ocr_claude_sem_chave_recusa(config):
+    with pytest.raises(ConfiguracaoInvalida, match="SEINFRA_OCR"):
+        validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_OCR="claude"))
+
+
+def test_mensagem_de_erro_nao_ecoa_valor_de_chave(config):
+    with pytest.raises(ConfiguracaoInvalida) as e:
+        validar_chaves(config(GEMINI_API_KEY="segredo-xyz", SEINFRA_PROVEDOR="claude"))
+    assert "segredo-xyz" not in str(e.value)
+
+
+def test_via_proxy_conta_como_chave_presente(config):
+    validar_chaves(config(GEMINI_API_KEY="via-proxy", ANTHROPIC_API_KEY="via-proxy", SEINFRA_PROVEDOR="claude"))
+
+
+def test_chave_em_branco_nao_conta(config):
+    with pytest.raises(ConfiguracaoInvalida):
+        validar_chaves(config(GEMINI_API_KEY="  "))
+
+
+def test_timeout_aceita_nome_antigo_e_novo(config, monkeypatch):
+    assert config().llm_timeout_s == 120
+    assert config(SEINFRA_GEMINI_TIMEOUT_S="30").llm_timeout_s == 30
+    monkeypatch.delenv("SEINFRA_GEMINI_TIMEOUT_S")
+    assert config(SEINFRA_LLM_TIMEOUT_S="45").llm_timeout_s == 45
+
+
+def test_provedor_e_dataclass_simples():
+    p = Provedor("claude", object(), "c1", "c2")
+    assert p.rotulo == "Claude" and p.modelo_parecer == "c2"

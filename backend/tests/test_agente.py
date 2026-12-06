@@ -256,3 +256,13 @@ def test_agente_passa_esforco_e_guarda_rodada_bruta(agente):
     assert modelo.chamadas[0]["esforco"] == "parecer"
     turno_modelo = modelo.chamadas[1]["turnos"][-2]
     assert turno_modelo.papel == "modelo" and turno_modelo.bruto == ["bloco"]
+
+
+def test_agente_com_provedor_usa_modelos_do_provedor(agente):
+    from seinfra.agente.provedores import Provedor
+    modelo = ModeloFalso([_texto("Resposta.")])
+    list(agente(Provedor("claude", modelo, "c-consulta", "c-parecer")).responder("x", [], modo="parecer"))
+    assert modelo.chamadas[0]["modelo"] == "c-parecer"
+    modelo2 = ModeloFalso([_texto("Resposta.")])
+    list(agente(Provedor("claude", modelo2, "c-consulta", "c-parecer")).responder("x", []))
+    assert modelo2.chamadas[0]["modelo"] == "c-consulta"

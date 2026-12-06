@@ -98,7 +98,7 @@ def criar_cliente_gemini(settings):
     from google.genai import types
 
     return genai.Client(api_key=settings.gemini_api_key or "via-proxy",
-                        http_options=types.HttpOptions(timeout=settings.gemini_timeout_s * 1000))
+                        http_options=types.HttpOptions(timeout=settings.llm_timeout_s * 1000))
 
 
 def _traduzir_erro(e: Exception) -> ErroModelo:
