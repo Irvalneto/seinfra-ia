@@ -19,6 +19,7 @@ type Opcoes = {
   citacoesExtras?: unknown[];
   tituloNormaLongo?: boolean;
   documentos?: unknown[];
+  admin?: boolean;
 };
 
 // Dados de demonstração (sintéticos): nenhum processo real.
@@ -65,7 +66,8 @@ const json = (route: Route, corpo: unknown, status = 200) =>
 
 /** API simulada no navegador: as chamadas a /api/* nunca chegam ao backend. */
 export async function simularApi(page: Page, opcoes: Opcoes = {}) {
-  const estado = { logado: opcoes.logado ?? true, respostas: [...(opcoes.respostas ?? [])], posts: [] as unknown[] };
+  const estado = { logado: opcoes.logado ?? true, respostas: [...(opcoes.respostas ?? [])], posts: [] as unknown[],
+    normas: [] as NormaSimulada[] };
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -75,10 +77,15 @@ export async function simularApi(page: Page, opcoes: Opcoes = {}) {
       const { senha } = req.postDataJSON();
       if (senha !== "senha-correta-1") return json(route, { detail: "E-mail ou senha incorretos." }, 401);
       estado.logado = true;
-      return json(route, { id: 1, email: "servidor@seinfra.br", nome: "Servidora do Controle Interno" });
+      return json(route, { id: 1, email: "servidor@seinfra.br", nome: "Servidora do Controle Interno", admin: opcoes.admin ?? false });
     }
     if (!estado.logado) return json(route, { detail: "Faça login." }, 401);
-    if (caminho === "/api/me") return json(route, { id: 1, email: "servidor@seinfra.br", nome: "Servidora do Controle Interno" });
+    if (caminho === "/api/me")
+      return json(route, { id: 1, email: "servidor@seinfra.br", nome: "Servidora do Controle Interno", admin: opcoes.admin ?? false });
+    if (caminho.startsWith("/api/admin/")) {
+      if (!opcoes.admin) return json(route, { detail: "Só administradores podem fazer isso." }, 403);
+      return administracao(route, caminho, metodo, estado.normas);
+    }
     if (caminho === "/api/conversas" && metodo === "GET")
       return json(route, [
         { id: 5, titulo: "Limite de acréscimo em contrato de obra", atualizada_em: new Date().toISOString() },
@@ -111,6 +118,57 @@ export async function simularApi(page: Page, opcoes: Opcoes = {}) {
     return json(route, { detail: "Não encontrado." }, 404);
   });
   return estado;
+}
+
+type NormaSimulada = { id: string; titulo: string; orgao: string; status: string; consultas: number };
+
+export const USUARIOS_DEMO = [
+  { id: 1, email: "servidor@seinfra.br", nome: "Servidora do Controle Interno", admin: true, ativo: true, criado_em: "2026-11-28T12:00:00Z" },
+  { id: 2, email: "analista.obras@seinfra.br", nome: "Analista de Obras com um nome bem comprido para testar a largura", admin: false, ativo: true, criado_em: "2026-12-01T12:00:00Z" },
+  { id: 3, email: "estagiario@seinfra.br", nome: "Estagiário", admin: false, ativo: false, criado_em: "2026-12-02T12:00:00Z" },
+];
+
+/** Administração simulada: a norma enviada "converte" na segunda consulta e "entra no acervo" depois de aprovada. */
+function administracao(route: Route, caminho: string, metodo: string, normas: NormaSimulada[]) {
+  const agora = new Date().toISOString();
+  if (caminho === "/api/admin/usuarios") return json(route, USUARIOS_DEMO);
+  if (caminho === "/api/admin/normas/sugerir-id") {
+    const q = new URL(route.request().url()).searchParams;
+    const slug = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return json(route, { id: [slug(q.get("tipo") ?? ""), slug(q.get("numero") ?? ""), q.get("ano")].join("-") });
+  }
+  if (caminho === "/api/admin/normas" && metodo === "POST") {
+    const corpo = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    const ficha = JSON.parse(/name="ficha"\r\n\r\n(.*?)\r\n--/s.exec(corpo)?.[1] ?? "{}");
+    const n = { id: ficha.id, titulo: Buffer.from(ficha.titulo ?? "", "latin1").toString("utf8"), orgao: ficha.orgao, status: "convertendo", consultas: 0 };
+    normas.unshift(n);
+    return json(route, { id: n.id, status: n.status, criado_em: agora }, 201);
+  }
+  const avancar = (n: NormaSimulada) => {
+    n.consultas += 1;
+    if (n.consultas >= 2 && n.status === "convertendo") n.status = "aguardando_aprovacao";
+    if (n.consultas >= 2 && n.status === "indexando") n.status = "aprovada";
+  };
+  if (caminho === "/api/admin/normas") {
+    normas.forEach(avancar);
+    return json(route, normas.map(({ consultas: _c, ...n }) => ({ ...n, erro: null, criado_em: agora, atualizado_em: agora })));
+  }
+  const m = /^\/api\/admin\/normas\/([^/]+)(\/aprovar)?$/.exec(caminho);
+  const n = m && normas.find((x) => x.id === decodeURIComponent(m[1]));
+  if (!n) return json(route, { detail: "Norma não encontrada." }, 404);
+  if (m[2]) {
+    n.status = "indexando";
+    n.consultas = 0;
+    return json(route, { ok: true }, 202);
+  }
+  avancar(n);
+  const pronta = n.status !== "convertendo";
+  return json(route, {
+    id: n.id, ficha: { titulo: n.titulo, orgao: n.orgao }, nome_original: "in.pdf", status: n.status, erro: null,
+    relatorio: pronta ? { n_dispositivos: 3, n_artigos: 2, ultimo_artigo: 2, lacunas: [], paginas_sem_texto: [], alertas: [] } : null,
+    dispositivos: pronta ? [{ rotulo: "Art. 1º", inicio: "Fica instituído o controle de medições." }, { rotulo: "Art. 2º", inicio: "Entra em vigor na data da publicação." }] : null,
+    criado_em: agora, atualizado_em: agora,
+  });
 }
 
 /** Conversa com conteúdo extremo para testar a largura da página. */

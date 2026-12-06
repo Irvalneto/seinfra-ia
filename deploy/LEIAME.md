@@ -53,7 +53,7 @@ O instalador:
 4. pede as chaves das APIs. O que você digita não aparece na tela, e as chaves ficam só em `/opt/seinfra-ia/deploy/.env`, que só o root lê;
 5. monta e sobe o site (a primeira vez leva de 10 a 15 minutos);
 6. indexa o acervo de normas e agenda uma rodada diária às 03:17 para completar o que a cota grátis do Gemini deixar para trás (registro em `/var/log/seinfra-indexar.log`);
-7. pede e-mail, nome e senha do primeiro usuário.
+7. pede e-mail, nome e senha do primeiro usuário, que já entra como **administrador** (pode incluir normas e cadastrar as outras pessoas pelo site; veja "Administração pelo site").
 
 No fim, mostra o endereço do site. O certificado HTTPS sai no primeiro acesso e pode levar até um minuto.
 
@@ -85,7 +85,7 @@ sudo docker compose ps
 sudo docker compose logs -f backend
 ```
 
-**Criar outro usuário:**
+**Criar um administrador pela linha de comando** (o normal é cadastrar pelo site; use isto só se ninguém conseguir mais entrar como administrador):
 
 ```bash
 sudo docker compose run --rm backend seinfra-admin criar-usuario --email pessoa@exemplo.gov.br --nome "Nome da Pessoa"
@@ -96,6 +96,30 @@ sudo docker compose run --rm backend seinfra-admin criar-usuario --email pessoa@
 ```bash
 sudo docker compose restart
 ```
+
+## Administração pelo site
+
+Quem é administrador vê o link **Administração** na barra do topo. Quem não é não vê o link e, se abrir o endereço direto, volta para a consulta.
+
+**Incluir uma norma nova no acervo:**
+
+1. Em Administração → Normas, preencha a ficha (título, tipo, número, ano, órgão, situação) e escolha o PDF. O identificador é sugerido a partir do tipo, número e ano; ele aparece nos links das citações e não pode repetir o de outra norma.
+2. Marque "Ler páginas escaneadas (OCR)" se o PDF for imagem, e "Diário oficial em duas colunas" se for página de DOE.
+3. Clique em **Enviar para conversão**. A norma aparece na lista como "Convertendo…" e, em alguns segundos, "Aguardando sua conferência".
+4. Abra a norma e confira o relatório: quantos artigos saíram, se há lacunas na numeração, páginas sem texto e alertas. A lista de dispositivos mostra como o texto foi dividido; cada linha é um trecho que a busca vai citar. **Baixar .md** traz o texto convertido inteiro.
+5. Se estiver certo, clique em **Aprovar e incluir no acervo**. A norma passa a "Entrando no acervo…" e depois "No acervo", e já pode ser citada nas respostas. Se a conversão não achou nenhum artigo, o botão fica desligado: confira o PDF (talvez precise de OCR), descarte e envie de novo.
+6. Se aparecer "Cota do Gemini esgotada", a cota diária do Gemini acabou no meio da inclusão: nada ficou pela metade. Clique em **Tentar de novo** no dia seguinte.
+
+Uma norma já aprovada não pode ser descartada pelo site. As normas que vêm com o sistema não aparecem nessa lista, e a rodada diária de indexação não apaga as que foram incluídas pelo site.
+
+**Cadastrar e gerir pessoas** (Administração → Usuários):
+
+- **Novo usuário:** nome, e-mail e uma senha inicial de pelo menos 10 caracteres. Marque "Administrador" só para quem vai incluir normas e cadastrar pessoas. Passe a senha à pessoa por um canal seguro.
+- **Trocar senha:** define uma senha nova para a pessoa e a desconecta de onde estiver logada.
+- **Desativar:** a pessoa sai na hora e não entra mais; as conversas dela ficam guardadas. **Reativar** devolve o acesso.
+- Ninguém altera a própria conta nessa tela, e o sistema não deixa ficar sem nenhum administrador ativo.
+
+**Trocar a própria senha:** clique no seu nome na barra do topo (no celular, em "Conta"), informe a senha atual e a nova. Você continua logado neste aparelho e sai dos outros.
 
 ## Cópias de segurança
 

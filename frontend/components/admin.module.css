@@ -57,11 +57,14 @@
 .confirmar p { margin: 0 0 10px; }
 
 /* Tabela: rola na horizontal dentro do próprio contêiner, nunca a página */
-.tabelaRolagem { overflow-x: auto; border-top: 1px solid var(--fio); }
+.tabelaRolagem { position: relative; overflow-x: auto; border-top: 1px solid var(--fio); }
 .tabela { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 .tabela th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--tinta-2); padding: 10px 12px 8px 0; white-space: nowrap; }
 .tabela td { padding: 10px 12px 10px 0; border-top: 1px solid var(--fio); vertical-align: top; }
 .tabela td.quebra { overflow-wrap: anywhere; min-width: 160px; }
+/* Ações numa linha só: sem isso a célula encolhe e cada botão quebra palavra por palavra no celular */
+.tabela td.colAcoes { min-width: 300px; }
+.tabela td.colAcoes button { white-space: nowrap; }
 .tabela td.meta, .meta { color: var(--tinta-2); font-size: 0.8125rem; }
 .situacao[data-tom="erro"] { color: var(--erro); }
 .situacao[data-tom="pendente"] { color: var(--tinta); font-weight: 600; }
@@ -79,3 +82,9 @@
 
 /* Só para leitores de tela */
 .oculto { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.link { color: var(--remissao); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--remissao) 45%, transparent); text-underline-offset: 0.18em; }
+.link:hover { text-decoration-color: var(--remissao); }
+.dispositivos { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; border-top: 1px solid var(--fio); font-size: 0.875rem; }
+.dispositivos li { padding: 8px 0; border-bottom: 1px solid var(--fio); overflow-wrap: anywhere; }
+.grade dd { margin: 2px 0 0; font-size: 0.9375rem; overflow-wrap: anywhere; }

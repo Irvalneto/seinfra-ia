@@ -84,7 +84,7 @@ export function AdminUsuarios({ eu }: { eu?: number }) {
                       <td>{u.admin ? "Administrador" : "Usuário"}</td>
                       <td><span className={s.situacao} data-tom={u.ativo ? undefined : "erro"}>{u.ativo ? "Ativo" : "Desativado"}</span></td>
                       <td className={s.meta}>{formatarData(u.criado_em)}</td>
-                      <td>
+                      <td className={s.colAcoes}>
                         <div className={s.acoes}>
                           <button type="button" className={s.texto} disabled={minha} title={titulo}
                             onClick={() => abrir(u.id, "senha")}>Trocar senha</button>
