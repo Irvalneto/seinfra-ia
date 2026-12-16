@@ -58,6 +58,11 @@ def _traduzir_erro(e: Exception, rotulo: str) -> ErroModelo:
         return ErroModelo(ERRO_STATUS.format(rotulo=rotulo, status=e.status_code), False)
     if isinstance(e, openai.APIConnectionError):  # inclui tempo esgotado
         return ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=rotulo), True, sobrecarga=True)
+    if isinstance(e, openai.APIError):  # erro dentro do stream (HTTP 200): o código, se houver, vem no corpo
+        codigo = e.body.get("code") if isinstance(e.body, dict) else None
+        if codigo in (429, "429"):
+            return ErroModelo(ERRO_COTA.format(rotulo=rotulo), True, sobrecarga=True)
+        return ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=rotulo), True, sobrecarga=True)
     return ErroModelo(ERRO_INESPERADO.format(rotulo=rotulo), False)
 
 
@@ -204,13 +209,13 @@ class OpenAICompativelLLM:
                             c["nome"] += fn.name or ""
                             c["args"] += fn.arguments or ""
                 motivo = escolha.finish_reason or motivo
+        if motivo is None:  # o texto retido pelo filtro não foi mostrado: ainda dá para repetir ou ir à reserva
+            raise _SemFim()
         resto = filtro.resto()
         if resto:
             estado["emitiu"] = True
             texto += resto
             yield TextoParcial(resto)
-        if motivo is None:
-            raise _SemFim()
         if motivo == "content_filter":
             raise ErroModelo(ERRO_FILTRO.format(rotulo=self._rotulo), False)
         if motivo != "length" and motivo not in _FIM_NORMAL:

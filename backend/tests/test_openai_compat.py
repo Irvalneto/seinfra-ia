@@ -304,3 +304,29 @@ def test_chunk_sem_choices_e_ignorado():
 def test_criar_cliente_sem_repeticoes():
     cli = criar_cliente_openai("https://x/v1", None, 30)
     assert cli.max_retries == 0 and str(cli.base_url).startswith("https://x/v1") and cli.api_key == "via-proxy"
+
+
+def test_corte_com_inicio_de_think_retido_ainda_repete():  # revisão final: o texto retido não conta como mostrado
+    dormidas = []
+    llm, cli = _llm([[_chunk("<thi")], [_chunk("ok", fim="stop")]], dormidas)
+    assert _textos(_gerar(llm)) == "ok" and len(cli.pedidos) == 2
+
+
+def _erro_no_stream(corpo):
+    return openai.APIError("erro no stream req_123", httpx.Request("POST", "https://x/v1/chat/completions"), body=corpo)
+
+
+def test_erro_no_meio_do_stream_429_vira_cota():  # revisão final: erro dentro do corpo SSE, com HTTP 200
+    llm, cli = _llm([[_chunk(reasoning="hm"), _erro_no_stream({"code": 429, "message": "rate limit"})]])
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert e.value.mensagem_usuario == ERRO_COTA.format(rotulo=ROTULO) and e.value.sobrecarga
+    assert len(cli.pedidos) == 1 and "req_123" not in str(e.value)
+
+
+@pytest.mark.parametrize("corpo", [{"code": 503, "message": "overloaded"}, {"message": "algo"}, None])
+def test_erro_no_meio_do_stream_outro_vira_sobrecarga(corpo):
+    llm, _ = _llm([[_erro_no_stream(corpo)]] * (len(ESPERAS_REPETICAO) + 1))
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert e.value.mensagem_usuario == ERRO_SEM_RESPOSTA.format(rotulo=ROTULO) and e.value.sobrecarga
