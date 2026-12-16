@@ -38,12 +38,14 @@ CORPUS_PADRAO = Path(__file__).resolve().parents[2] / "corpus"
 def _criar_agente(s: Settings, conn):
     from .agente.agente import Agente
     from .agente.harness import HARNESS_PADRAO, carregar_harness
-    from .agente.llm import GeminiLLM, criar_cliente_gemini
+    from .agente.llm import criar_cliente_gemini
+    from .agente.provedores import criar_provedores
     from .busca.embeddings import GeminiEmbedder
 
     cliente = criar_cliente_gemini(s)
-    return Agente(GeminiLLM(cliente, reserva=s.modelo_reserva or None), carregar_harness(HARNESS_PADRAO), conn,
-                  GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s)
+    principal, reserva = criar_provedores(s, cliente_gemini=cliente)
+    return Agente(principal, carregar_harness(HARNESS_PADRAO), conn, GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s,
+                  reserva=reserva)
 
 
 @app.command("avaliar-agente")

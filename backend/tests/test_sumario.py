@@ -39,3 +39,9 @@ def test_indice_respeita_limite_de_tamanho():
 def test_erro_do_modelo_propaga():
     with pytest.raises(ErroModelo):
         gerar_sumario(ModeloFalso([[ErroModelo("falhou", True)]]), "m", PAGINAS)
+
+
+def test_sumario_usa_esforco_analise():
+    m = _modelo("[]")
+    gerar_sumario(m, "m", PAGINAS)
+    assert m.chamadas[0]["esforco"] == "analise"

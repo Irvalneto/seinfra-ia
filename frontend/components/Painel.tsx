@@ -12,7 +12,7 @@ import s from "./painel.module.css";
 import a from "./area.module.css";
 
 const ORIGEM: Record<string, string> = {
-  texto: "texto digital", ocr_gemini: "OCR", ocr_tesseract: "OCR",
+  texto: "texto digital", ocr_gemini: "OCR", ocr_tesseract: "OCR", ocr_claude: "OCR",
   pendente_ocr: "OCR pendente: página ainda sem texto", vazia: "página sem texto",
 };
 
