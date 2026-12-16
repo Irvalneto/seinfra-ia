@@ -29,8 +29,9 @@ class Settings(BaseSettings):
     # tempo-limite das chamadas aos modelos (Gemini e Claude); SEINFRA_GEMINI_TIMEOUT_S é o nome antigo
     llm_timeout_s: int = Field(120, validation_alias=AliasChoices("SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S"))
     # provedor da conversa; a reserva vazia (automática) é o outro provedor quando a chave dele existe
-    provedor: Literal["gemini", "claude"] = Field("gemini", alias="SEINFRA_PROVEDOR")
-    provedor_reserva: Literal["gemini", "claude", "nenhum"] | None = Field(None, alias="SEINFRA_PROVEDOR_RESERVA")
+    provedor: Literal["gemini", "claude", "nemotron"] = Field("gemini", alias="SEINFRA_PROVEDOR")
+    provedor_reserva: Literal["gemini", "claude", "nemotron", "nenhum"] | None = Field(
+        None, alias="SEINFRA_PROVEDOR_RESERVA")
     # SEINFRA_ANTHROPIC_API_KEY: nome alternativo para onde ANTHROPIC_API_KEY não chega (sessão cloud do Claude Code)
     anthropic_api_key: str | None = Field(
         None, validation_alias=AliasChoices("ANTHROPIC_API_KEY", "SEINFRA_ANTHROPIC_API_KEY"))
@@ -41,6 +42,11 @@ class Settings(BaseSettings):
     claude_esforco_consulta: Esforco = Field("low", alias="SEINFRA_CLAUDE_ESFORCO_CONSULTA")
     claude_esforco_analise: Esforco = Field("medium", alias="SEINFRA_CLAUDE_ESFORCO_ANALISE")
     claude_esforco_parecer: Esforco = Field("high", alias="SEINFRA_CLAUDE_ESFORCO_PARECER")
+    # Nemotron (NVIDIA) por API no formato OpenAI; trocar o endereço serve a outro serviço compatível (ex.: OpenRouter)
+    nvidia_api_key: str | None = Field(None, alias="NVIDIA_API_KEY")
+    nemotron_base_url: str = Field("https://integrate.api.nvidia.com/v1", alias="SEINFRA_NEMOTRON_BASE_URL")
+    nemotron_chat_model: str = Field("nvidia/nemotron-3-ultra-550b-a55b", alias="SEINFRA_NEMOTRON_CHAT_MODEL")
+    nemotron_parecer_model: str = Field("nvidia/nemotron-3-ultra-550b-a55b", alias="SEINFRA_NEMOTRON_PARECER_MODEL")
     sessao_horas: int = Field(12, alias="SEINFRA_SESSAO_HORAS")
     uploads_dir: Path = Field(RAIZ_REPO / "dados" / "uploads", alias="SEINFRA_UPLOADS_DIR")
     max_upload_mb: int = Field(200, alias="SEINFRA_MAX_UPLOAD_MB")

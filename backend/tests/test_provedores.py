@@ -2,12 +2,14 @@ import pytest
 
 from seinfra.agente.claude import ClaudeLLM
 from seinfra.agente.llm import GeminiLLM
+from seinfra.agente.openai_compat import OpenAICompativelLLM
 from seinfra.agente.provedores import ConfiguracaoInvalida, Provedor, criar_provedores, validar_chaves
 from seinfra.config import Settings
 
 VARIAVEIS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SEINFRA_ANTHROPIC_API_KEY", "SEINFRA_PROVEDOR", "SEINFRA_PROVEDOR_RESERVA", "SEINFRA_OCR",
-             "SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S")
-CLIENTES = {"cliente_gemini": object(), "cliente_claude": object()}
+             "SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S", "NVIDIA_API_KEY",
+             "SEINFRA_NEMOTRON_BASE_URL", "SEINFRA_NEMOTRON_CHAT_MODEL", "SEINFRA_NEMOTRON_PARECER_MODEL")
+CLIENTES = {"cliente_gemini": object(), "cliente_claude": object(), "cliente_nemotron": object()}
 
 
 @pytest.fixture
@@ -121,3 +123,40 @@ def test_provedor_e_dataclass_simples():
 
 def test_reserva_vazia_e_automatica(config):  # revisão final M2 (promovida)
     assert config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR_RESERVA="").provedor_reserva is None
+
+
+def test_nemotron_principal_com_gemini_de_reserva(config):
+    principal, reserva = criar_provedores(config(GEMINI_API_KEY="g", NVIDIA_API_KEY="n", SEINFRA_PROVEDOR="nemotron"),
+                                          **CLIENTES)
+    assert principal.nome == "nemotron" and isinstance(principal.llm, OpenAICompativelLLM)
+    assert principal.modelo_consulta == principal.modelo_parecer == "nvidia/nemotron-3-ultra-550b-a55b"
+    assert principal.rotulo == "Nemotron"
+    assert reserva.nome == "gemini" and reserva.llm._reserva is None
+
+
+def test_nemotron_raciocinio_por_modo(config):
+    principal, _ = criar_provedores(config(GEMINI_API_KEY="g", NVIDIA_API_KEY="n", SEINFRA_PROVEDOR="nemotron"),
+                                    **CLIENTES)
+    assert principal.llm._raciocinio == {"consulta": False, "analise": True, "parecer": True}
+
+
+def test_nemotron_sem_chave_recusa(config):
+    with pytest.raises(ConfiguracaoInvalida, match="NVIDIA_API_KEY"):
+        criar_provedores(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR="nemotron"), **CLIENTES)
+
+
+def test_nemotron_so_e_reserva_se_pedido(config):
+    _, reserva = criar_provedores(config(GEMINI_API_KEY="g", NVIDIA_API_KEY="n"), **CLIENTES)
+    assert reserva is None
+    _, reserva = criar_provedores(config(SEINFRA_PROVEDOR_RESERVA="nemotron"), **CLIENTES)
+    assert reserva.nome == "nemotron"
+
+
+def test_reserva_nemotron_explicita_sem_chave_recusa(config):
+    with pytest.raises(ConfiguracaoInvalida, match="NVIDIA_API_KEY"):
+        validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_PROVEDOR_RESERVA="nemotron"))
+
+
+def test_endereco_do_nemotron_configuravel(config):
+    assert config().nemotron_base_url == "https://integrate.api.nvidia.com/v1"
+    assert config(SEINFRA_NEMOTRON_BASE_URL="https://openrouter.ai/api/v1").nemotron_base_url == "https://openrouter.ai/api/v1"
