@@ -123,4 +123,9 @@
 
 ## Resultados
 
-(Preenchido na execução: identificador do modelo e campos de raciocínio do Step 2 da Task 1; teste ao vivo; ponta a ponta; avaliação ou bloqueio.)
+Execução de 2026-12-16:
+
+- **Identificador do modelo:** `nvidia/nemotron-3-ultra-550b-a55b`, confirmado em `GET https://integrate.api.nvidia.com/v1/models` (lista pública).
+- **Campos de raciocínio:** não conferidos ao vivo. O chat respondeu 401 (`Invalid JWT serialization`) com a credencial salva como segredo de rede, mesmo depois de ~2 minutos. Adotado `extra_body={"chat_template_kwargs": {"enable_thinking": bool}}`, conforme a ficha do modelo na NVIDIA.
+- **Teste ao vivo (Task 3 Step 2):** bloqueado pelo mesmo 401. O adaptador devolveu a mensagem fixa "Erro ao consultar o Nemotron (código 401). Tente de novo mais tarde.", sem detalhes da API.
+- **Ponta a ponta e avaliação (Steps 3–5):** pendentes. Dependem da chave da NVIDIA funcionar e do acervo indexado, que precisa de `GEMINI_API_KEY` no ambiente (hoje ausente: o Gemini responde "API key not valid").
