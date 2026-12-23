@@ -60,11 +60,21 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown, sinal
   return (await r.json()) as T;
 }
 
+/** O corpo multipart de um envio: o arquivo em "arquivo" e os campos extras (ex.: a ficha da norma em JSON). */
+export function formularioUpload(arquivo: File, campos?: Record<string, string>): FormData {
+  const form = new FormData();
+  form.append("arquivo", arquivo);
+  for (const [k, v] of Object.entries(campos ?? {})) form.append(k, v);
+  return form;
+}
+
 export const api = {
   get: <T>(caminho: string, sinal?: AbortSignal) => chamar<T>("GET", caminho, undefined, sinal),
   post: <T>(caminho: string, corpo?: unknown) => chamar<T>("POST", caminho, corpo ?? {}),
+  patch: <T>(caminho: string, corpo: unknown) => chamar<T>("PATCH", caminho, corpo),
   delete: (caminho: string) => chamar<void>("DELETE", caminho),
-  upload<T>(caminho: string, arquivo: File, aoProgredir?: (fracao: number) => void): Promise<T> {
+  upload<T>(caminho: string, arquivo: File, aoProgredir?: (fracao: number) => void,
+    campos?: Record<string, string>): Promise<T> {
     return new Promise((ok, erro) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", caminho);
@@ -82,9 +92,7 @@ export const api = {
         if (xhr.status === 401) expirou?.();
         erro(new ErroApi(xhr.status, mensagemDe(xhr.status, corpo)));
       };
-      const form = new FormData();
-      form.append("arquivo", arquivo);
-      xhr.send(form);
+      xhr.send(formularioUpload(arquivo, campos));
     });
   },
 };

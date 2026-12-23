@@ -20,6 +20,9 @@
 .navegacao a[aria-current="page"] { color: var(--tinta); border-bottom-color: var(--tinta); font-weight: 600; }
 .usuario { flex: none; margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 0.8125rem; color: var(--tinta-2); min-width: 0; }
 .usuario span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conta { border: 0; background: none; padding: 4px 0; color: var(--tinta-2); font-size: 0.8125rem; min-width: 0; display: flex; }
+.contaCurta { display: none; }
+.conta:hover { color: var(--tinta); text-decoration: underline; text-underline-offset: 0.18em; }
 .sair { border: 0; background: none; padding: 4px 0; color: var(--remissao); font-weight: 600; font-size: 0.8125rem; }
 .sair:hover { text-decoration: underline; text-underline-offset: 0.18em; }
 
@@ -63,6 +66,7 @@
   .navegacao a { padding: 0 8px; }
   .usuario { min-width: 0; }
   .usuario span { display: none; }
+  .usuario .contaCurta { display: inline; }
 }
 
 .alternar {

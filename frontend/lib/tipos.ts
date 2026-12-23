@@ -80,7 +80,7 @@ export type Dispositivo = {
 
 export type PaginaProcesso = { documento_id: number; numero: number; texto: string; origem: string };
 
-export type Usuario = { id: number; email: string; nome: string; [k: string]: unknown };
+export type Usuario = { id: number; email: string; nome: string; admin: boolean };
 
 export type EventoSSE =
   | { tipo: "texto"; texto: string }
