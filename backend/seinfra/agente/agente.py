@@ -86,6 +86,15 @@ class EventoFim:
 Evento = EventoTexto | EventoFerramenta | EventoCitacoes | EventoAviso | EventoErro | EventoFim
 
 
+def aviso_vigencia(r: Resultado) -> str:
+    """Aviso de norma não vigente: a situação só não se repete quando a própria nota já a diz."""
+    if not r.nota_vigencia:
+        return f"{r.rotulo} da {r.norma_titulo}: {r.situacao}."
+    if r.situacao.lower() in r.nota_vigencia.lower():
+        return f"{r.rotulo} da {r.norma_titulo} — {r.nota_vigencia}"
+    return f"{r.rotulo} da {r.norma_titulo} ({r.situacao}) — {r.nota_vigencia}"
+
+
 def _citacao(r: Resultado) -> dict:
     return {"norma_id": r.norma_id, "norma_titulo": r.norma_titulo, "rotulo": r.rotulo, "artigo": r.artigo,
             "situacao": r.situacao, "nota_vigencia": r.nota_vigencia, "fonte_url": r.fonte_url}
@@ -149,7 +158,7 @@ class Agente:
                 citadas.append(lido)
         for r in citadas:
             if r.situacao != "vigente":
-                avisos.append(f"{r.rotulo} da {r.norma_titulo}: {r.situacao} — {r.nota_vigencia}".rstrip(" —"))
+                avisos.append(aviso_vigencia(r))
         citacoes = [_citacao(r) for r in citadas]
         if ctx.documentos_conversa:
             paginas_cit, avisos_pag = self._paginas_citadas(texto, ctx)

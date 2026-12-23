@@ -1,6 +1,8 @@
 import pytest
 
-from seinfra.agente.agente import Agente
+from types import SimpleNamespace
+
+from seinfra.agente.agente import Agente, aviso_vigencia
 from seinfra.agente.harness import HARNESS_PADRAO, carregar_harness
 from seinfra.agente.llm import ChamadaFerramenta, ErroModelo, FimModelo, ModeloFalso, PedidoFerramenta, TextoParcial
 from seinfra.agente.textos import AVISO_MINUTA
@@ -82,7 +84,17 @@ def test_norma_revogada_citada_gera_aviso_de_vigencia(agente):
     modelo = ModeloFalso([_pedir("ler_dispositivo", norma_id="lei-8666-1993", artigo="65"),
                           _texto("Para contratos antigos, vale o art. 65 da Lei 8.666.")])
     fim = list(agente(modelo).responder("x", []))[-1]
-    assert any("revogada" in a and "Revogada pela Lei 14.133/2021" in a for a in fim.avisos)
+    aviso = next(a for a in fim.avisos if "8.666" in a)
+    assert aviso == ("Art. 65 da Lei nº 8.666, de 21 de junho de 1993 — Revogada pela Lei 14.133/2021; "
+                     "aplica-se apenas a contratos firmados sob sua vigência.")  # a situação não se repete
+
+
+def test_aviso_de_vigencia_diz_a_situacao_quando_a_nota_nao_diz():
+    r = SimpleNamespace(rotulo="Art. 3", norma_titulo="Ato nº 24, de 2021", situacao="parcialmente revogada",
+                        nota_vigencia="Texto consolidado com o Ato 24/2021.")
+    assert aviso_vigencia(r) == "Art. 3 da Ato nº 24, de 2021 (parcialmente revogada) — Texto consolidado com o Ato 24/2021."
+    sem_nota = SimpleNamespace(rotulo="Art. 3", norma_titulo="Lei X", situacao="revogada", nota_vigencia="")
+    assert aviso_vigencia(sem_nota) == "Art. 3 da Lei X: revogada."
 
 
 def test_parecer_usa_modelo_pro_skill_e_termina_com_aviso_de_minuta(agente):
