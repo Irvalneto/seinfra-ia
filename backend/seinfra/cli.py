@@ -28,7 +28,9 @@ def _gemini_client(s: Settings):
 
     if not s.gemini_api_key:
         raise typer.BadParameter("GEMINI_API_KEY não definida")
-    return genai.Client(api_key=s.gemini_api_key)
+    from .agente.llm import criar_cliente_gemini
+
+    return criar_cliente_gemini(s)
 
 
 def _embedder_base(s: Settings):

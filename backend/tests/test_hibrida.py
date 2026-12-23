@@ -124,3 +124,14 @@ def test_singular_e_plural_casam_na_busca_textual(db_mini):  # revisão final I5
 
     assert [x.norma_id for x in buscar_textual(db_mini, "medições de obras")][:1] == ["in-22-2021-tcmpa"]
     assert [x.artigo for x in buscar_textual(db_mini, "medicoes")][:1] == ["5"]
+
+
+def test_busca_continua_so_textual_se_o_embedding_da_consulta_falhar(db_mini):
+    from seinfra.busca.embeddings import CotaDiariaEsgotada
+
+    class SemCota(FakeEmbedder):
+        def embed_consulta(self, texto):
+            raise CotaDiariaEsgotada("acabou")
+
+    r = buscar(db_mini, SemCota(), "medição de obra no GEO-Obras")
+    assert r and r[0].norma_id == "in-22-2021-tcmpa"

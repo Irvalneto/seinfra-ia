@@ -17,10 +17,15 @@ dependencies = [
   "pgvector>=0.3",
   "numpy>=1.26",
   "typer>=0.12",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "argon2-cffi>=23.1",
+  "python-docx>=1.1",
 ]
 
 [project.scripts]
 seinfra-corpus = "seinfra.cli:app"
+seinfra-admin = "seinfra.admin_cli:app"
 
 [dependency-groups]
 dev = ["pytest>=8"]
