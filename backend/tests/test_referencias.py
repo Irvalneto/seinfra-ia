@@ -1,0 +1,77 @@
+import pytest
+
+from seinfra.busca.referencias import Referencia, extrair_referencias, resolver
+
+NORMAS = [
+    ("lei-14133-2021", "Lei", "14133", 2021, "União", ["Nova Lei de Licitações"]),
+    ("lcp-101-2000", "Lei Complementar", "101", 2000, "União", ["LRF", "Lei de Responsabilidade Fiscal"]),
+    ("in-22-2021-tcmpa", "Instrução Normativa", "22", 2021, "TCM-PA", []),
+    ("in-05-2025-tcmpa", "Instrução Normativa", "05", 2025, "TCM-PA", []),
+    ("in-05-2003-tcmpa", "Instrução Normativa", "05", 2003, "TCM-PA", []),
+    ("cf-1988", "Constituição", "1988", 1988, "União", ["CF", "Constituição Federal"]),
+    ("dec-7983-2013", "Decreto", "7983", 2013, "União", []),
+]
+
+
+@pytest.fixture
+def db_normas_minimas(db):
+    for id_, tipo, numero, ano, orgao, apelidos in NORMAS:
+        db.execute(
+            """insert into normas (id, titulo, tipo, numero, ano, orgao, ementa, situacao, fonte_url, sha256, apelidos)
+               values (%s, %s, %s, %s, %s, %s, '', 'vigente', 'u', 'h', %s)""",
+            (id_, id_, tipo, numero, ano, orgao, apelidos),
+        )
+    db.commit()
+    return db
+
+
+@pytest.mark.parametrize("texto,norma,artigo", [
+    ("art. 125 da lei 14133", "lei-14133-2021", "125"),
+    ("Lei nº 14.133/21, art. 125", "lei-14133-2021", "125"),
+    ("o que diz a IN 22/2021?", "in-22-2021-tcmpa", None),
+    ("LRF art. 42", "lcp-101-2000", "42"),
+    ("IN nº 05/2025/TCMPA, artigo 3º", "in-05-2025-tcmpa", "3"),
+    ("Nova Lei de Licitações, art. 6º-A", "lei-14133-2021", "6-A"),
+    ("art. 74 da Constituição Federal", "cf-1988", "74"),
+    ("art. 10 do ADCT", "cf-1988", "ADCT-10"),
+    ("Decreto nº 7.983, de 8 de abril de 2013", "dec-7983-2013", None),
+    ("Lei de Responsabilidade Fiscal", "lcp-101-2000", None),
+])
+def test_referencias_resolvem(db_normas_minimas, texto, norma, artigo):
+    refs = extrair_referencias(texto)
+    assert resolver(db_normas_minimas, refs[0]) == norma and refs[0].artigo == artigo
+
+
+def test_sem_referencia():
+    assert extrair_referencias("como fazer um aditivo de prazo?") == []
+
+
+def test_varios_artigos_da_mesma_norma():
+    refs = extrair_referencias("arts. 124 e 125 da Lei 14.133")
+    assert [(r.numero, r.artigo) for r in refs] == [("14133", "124"), ("14133", "125")]
+
+
+def test_artigo_sem_norma():
+    assert extrair_referencias("o que diz o art. 5º?") == [Referencia(None, None, None, "5", None)]
+
+
+def test_ambiguo_sem_ano_nao_resolve(db_normas_minimas):
+    [ref] = extrair_referencias("IN 05")
+    assert resolver(db_normas_minimas, ref) is None
+
+
+@pytest.mark.parametrize("texto,esperado", [  # revisão final C4
+    ("art. 75 da Lei 14.133 e art. 42 da LRF", [("lei-14133-2021", "75"), ("lcp-101-2000", "42")]),
+    ("art. 42 da LRF e art. 75 da Lei 14.133", [("lcp-101-2000", "42"), ("lei-14133-2021", "75")]),
+    ("art. 3 da IN 22/2021 e art. 5 da IN 05/2025", [("in-22-2021-tcmpa", "3"), ("in-05-2025-tcmpa", "5")]),
+    ("cf. art. 75 da Lei 14.133", [("lei-14133-2021", "75")]),
+    ("Lei nº 14.133/21, art. 125, e LRF, art. 42", [("lei-14133-2021", "125"), ("lcp-101-2000", "42")]),
+])
+def test_referencias_compostas_ligam_artigo_a_norma_certa(db_normas_minimas, texto, esperado):
+    refs = extrair_referencias(texto)
+    assert [(resolver(db_normas_minimas, r), r.artigo) for r in refs] == esperado
+
+
+def test_cf_maiusculo_no_fim_da_frase_continua_valendo(db_normas_minimas):
+    [ref] = extrair_referencias("art. 37 da CF.")
+    assert resolver(db_normas_minimas, ref) == "cf-1988" and ref.artigo == "37"
