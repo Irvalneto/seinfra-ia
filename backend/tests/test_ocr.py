@@ -104,3 +104,68 @@ def test_sem_reserva_cota_esgotada_nao_chama_mais_o_principal():
         with pytest.raises(CotaOcrEsgotada):
             o.texto_da_pagina(b"")
     assert principal.n == 1
+
+
+# --- OCR pelo Claude (Plano 5, Task 5) ---
+
+class ClienteOcrClaude:
+    def __init__(self, resposta=None, erro=None):
+        self.resposta, self.erro, self.pedidos = resposta, erro, []
+        self.messages = self
+
+    def create(self, **kw):
+        self.pedidos.append(kw)
+        if self.erro:
+            raise self.erro
+        return self.resposta
+
+
+def _resposta(texto, motivo="end_turn"):
+    return NS(content=[NS(type="thinking", thinking=""), NS(type="text", text=texto)], stop_reason=motivo)
+
+
+def test_claude_ocr_envia_png_base64_e_prompt():
+    import base64
+
+    from seinfra.ocr import PROMPT_OCR, ClaudeOcr
+    cli = ClienteOcrClaude(_resposta("  TEXTO DA PÁGINA \n"))
+    o = ClaudeOcr(cli, "claude-opus-5-5")
+    assert o.texto_da_pagina(b"\x89PNGdados") == "TEXTO DA PÁGINA" and o.ultimo_motor == "claude"
+    kw = cli.pedidos[0]
+    imagem, prompt = kw["messages"][0]["content"]
+    assert imagem["source"] == {"type": "base64", "media_type": "image/png", "data": base64.b64encode(b"\x89PNGdados").decode()}
+    assert prompt == {"type": "text", "text": PROMPT_OCR} and kw["model"] == "claude-opus-5-5"
+    assert kw["output_config"] == {"effort": "low"} and "temperature" not in kw
+
+
+def test_claude_ocr_cota_vira_cota_esgotada():
+    import anthropic
+    import httpx
+
+    from seinfra.ocr import ClaudeOcr
+    resp = httpx.Response(429, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    cli = ClienteOcrClaude(erro=anthropic.RateLimitError("limite", response=resp, body=None))
+    with pytest.raises(CotaOcrEsgotada):
+        ClaudeOcr(cli, "m").texto_da_pagina(b"png")
+
+
+def test_claude_ocr_recusa_levanta_e_reserva_le_a_pagina():
+    from seinfra.ocr import ClaudeOcr
+    o = OcrComReserva(ClaudeOcr(ClienteOcrClaude(_resposta("", motivo="refusal")), "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1" and o.ultimo_motor == "tesseract"
+
+
+def test_criar_ocr_claude_tem_tesseract_de_reserva(monkeypatch):
+    from seinfra.config import Settings
+    from seinfra.ocr import ClaudeOcr
+    monkeypatch.setattr(TesseractOcr, "disponivel", staticmethod(lambda: True))
+    s = Settings()
+    s.ocr = "claude"
+    o = criar_ocr(s, object(), cliente_claude=object())
+    assert isinstance(o, OcrComReserva) and isinstance(o._principal, ClaudeOcr) and isinstance(o._reserva, TesseractOcr)
+
+
+def test_claude_ocr_cortado_por_tamanho_vai_a_reserva():  # revisão final M4 (promovida)
+    from seinfra.ocr import ClaudeOcr
+    o = OcrComReserva(ClaudeOcr(ClienteOcrClaude(_resposta("metade", motivo="max_tokens")), "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1"

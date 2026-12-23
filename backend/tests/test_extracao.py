@@ -131,3 +131,10 @@ def test_prancha_grande_e_renderizada_com_tamanho_limitado():  # revisão final 
 
     list(extrair_paginas(pdf_escaneado(["PRANCHA"], tamanho=(2384, 3370)), "pdf", Mede()))
     assert tamanhos and tamanhos[0] <= 3000
+
+
+def test_ocr_pelo_claude_grava_origem_ocr_claude():
+    ocr = OcrFalso()
+    ocr.ultimo_motor = "claude"
+    [p] = list(extrair_paginas(pdf_escaneado(["CONTRATO Nº 12/2025"]), "pdf", ocr))
+    assert p.origem == "ocr_claude"

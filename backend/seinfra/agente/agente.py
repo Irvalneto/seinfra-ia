@@ -8,10 +8,24 @@ from ..busca.hibrida import Resultado
 from ..busca.referencias import Referencia, extrair_referencias, resolver
 from .ferramentas import ContextoFerramentas, declaracoes, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
-from .llm import AvisoModelo, ErroModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, TextoParcial, Turno
+from .llm import (AvisoModelo, ErroModelo, Esforco, ModeloLLM, PedidoFerramenta, RespostaFerramenta, RodadaBruta,
+                  TextoParcial, Turno)
+from .provedores import Provedor
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
 
 MODOS_PARECER = {"parecer", "nota_tecnica"}
+MODOS_ESFORCO_PARECER = {"parecer", "checklist", "nota_tecnica"}
+
+
+AVISO_RESERVA_PROVEDOR = ("O provedor principal ({principal}, {modelo_principal}) está sobrecarregado ou sem cota; "
+                          "esta resposta foi feita pelo {reserva} ({modelo_reserva}).")
+
+
+def esforco_do_modo(modo: str | None) -> Esforco:
+    """Profundidade de raciocínio pedida ao provedor (o Claude usa; o Gemini ignora)."""
+    if modo in MODOS_ESFORCO_PARECER:
+        return "parecer"
+    return "analise" if modo == "analise" else "consulta"
 # "fls. 23", "fl. 7", "folhas 10 a 12", "pág. 4", "páginas 3-5", "p. 9"
 _SEP_FOLHAS = r"(?:,|\be\b|/|-|–|\ba\b|\bà\b|\baté\b)"
 _RE_FOLHAS = re.compile(rf"\b(?:fls?\.?|folhas?|p[áa]gs?\.?|p[áa]ginas?|p\.)\s*(\d+(?:\s*{_SEP_FOLHAS}\s*\d+)*)",
@@ -19,7 +33,7 @@ _RE_FOLHAS = re.compile(rf"\b(?:fls?\.?|folhas?|p[áa]gs?\.?|p[áa]ginas?|p\.)\s
 _RE_TOKEN_FOLHAS = re.compile(r"\d+|/|-|–|\ba\b|\bà\b|\baté\b", re.IGNORECASE)
 MAX_INTERVALO_FOLHAS = 50
 AVISO_HISTORICO_CORTADO = "Parte do histórico da conversa não foi enviada ao modelo por tamanho."
-ERRO_RESPOSTA_VAZIA = "O Gemini não devolveu resposta. Tente reformular a pergunta."
+ERRO_RESPOSTA_VAZIA = "O modelo não devolveu resposta. Tente reformular a pergunta."
 _NOME_TIPO = {"lei": "Lei", "lc": "Lei Complementar", "decreto": "Decreto", "decreto-lei": "Decreto-Lei",
               "in": "IN", "resolucao": "Resolução", "ra": "Resolução Administrativa", "ato": "Ato", "cf": "CF"}
 
@@ -108,9 +122,12 @@ def _descrever(ref: Referencia) -> str:
 
 
 class Agente:
-    def __init__(self, modelo: ModeloLLM, harness: Harness, conn, embedder, settings,
-                 max_rodadas: int = 8, orcamento_historico: int = 300_000):
-        self.modelo, self.harness, self.conn, self.embedder, self.settings = modelo, harness, conn, embedder, settings
+    def __init__(self, modelo: ModeloLLM | Provedor, harness: Harness, conn, embedder, settings,
+                 max_rodadas: int = 8, orcamento_historico: int = 300_000, reserva: Provedor | None = None):
+        if not isinstance(modelo, Provedor):  # um ModeloLLM solto é o Gemini com os modelos da configuração
+            modelo = Provedor("gemini", modelo, settings.chat_model, settings.parecer_model)
+        self.provedor, self.reserva = modelo, reserva
+        self.harness, self.conn, self.embedder, self.settings = harness, conn, embedder, settings
         self.max_rodadas, self.orcamento_historico = max_rodadas, orcamento_historico
 
     def _historico(self, historico: list[tuple[str, str]]) -> tuple[list[Turno], bool]:
@@ -197,46 +214,70 @@ class Agente:
         return ("\n\n## documentos_da_conversa\n\nDocumentos anexados a esta conversa (use as ferramentas de processo e cite "
                 "\"fls. N\"; em DOCX, cite \"trecho N\"):\n" + "\n".join(linhas))
 
+    @staticmethod
+    def _nome_modelo(provedor: Provedor, modo: str | None) -> str:
+        return provedor.modelo_parecer if modo in MODOS_PARECER else provedor.modelo_consulta
+
+    def _tentativa(self, provedor: Provedor, sistema: str, turnos: list[Turno], modo: str | None,
+                   ctx: ContextoFerramentas, avisos: list[str], estado: dict) -> Iterator[Evento]:
+        """Laço de rodadas com um provedor; levanta ErroModelo e marca em `estado` o texto já mostrado."""
+        nome_modelo = self._nome_modelo(provedor, modo)
+        rodadas = 0
+        while True:
+            ferramentas = declaracoes(ctx) if rodadas < self.max_rodadas else []
+            texto_rodada, pedidos, bruto = "", [], None
+            for ev in provedor.llm.gerar(sistema, turnos, ferramentas, nome_modelo, esforco=esforco_do_modo(modo)):
+                if isinstance(ev, TextoParcial):
+                    texto_rodada += ev.texto
+                    estado["resposta"] += ev.texto
+                    estado["mostrou_texto"] = True
+                    yield EventoTexto(ev.texto)
+                elif isinstance(ev, PedidoFerramenta) and ferramentas:
+                    pedidos.append(ev.chamada)
+                elif isinstance(ev, AvisoModelo):
+                    avisos.append(ev.texto)
+                elif isinstance(ev, RodadaBruta):
+                    bruto = ev.conteudo
+            if not pedidos:
+                return
+            turnos.append(Turno("modelo", texto=texto_rodada or None, chamadas=pedidos, bruto=bruto))
+            respostas = []
+            for chamada in pedidos:
+                yield EventoFerramenta(chamada.nome, chamada.args)
+                respostas.append(RespostaFerramenta(chamada.nome, executar_ferramenta(chamada.nome, chamada.args, ctx), chamada.id))
+            turnos.append(Turno("ferramenta", respostas=respostas))
+            rodadas += 1
+            if rodadas == self.max_rodadas:
+                avisos.append(AVISO_LIMITE_RODADAS.format(n=self.max_rodadas))
+
     def responder(self, pergunta: str, historico: list[tuple[str, str]], modo: str | None = None,
                   documentos: list[dict] | None = None) -> Iterator[Evento]:
         sistema = compor_prompt_sistema(self.harness, modo)
         if documentos:
             sistema += self._secao_documentos(documentos)
-        nome_modelo = self.settings.parecer_model if modo in MODOS_PARECER else self.settings.chat_model
-        ctx = ContextoFerramentas(self.conn, self.embedder, self.harness, documentos_conversa=list(documentos or []))
         anteriores, cortou = self._historico(historico)
-        turnos = anteriores + [Turno("usuario", texto=pergunta)]
-        resposta = ""
-        avisos: list[str] = [AVISO_HISTORICO_CORTADO] if cortou else []
-        rodadas = 0
-        try:
-            while True:
-                ferramentas = declaracoes(ctx) if rodadas < self.max_rodadas else []
-                texto_rodada, pedidos = "", []
-                for ev in self.modelo.gerar(sistema, turnos, ferramentas, nome_modelo):
-                    if isinstance(ev, TextoParcial):
-                        texto_rodada += ev.texto
-                        yield EventoTexto(ev.texto)
-                    elif isinstance(ev, PedidoFerramenta) and ferramentas:
-                        pedidos.append(ev.chamada)
-                    elif isinstance(ev, AvisoModelo):
-                        avisos.append(ev.texto)
-                resposta += texto_rodada
-                if not pedidos:
-                    break
-                turnos.append(Turno("modelo", texto=texto_rodada or None, chamadas=pedidos))
-                respostas = []
-                for chamada in pedidos:
-                    yield EventoFerramenta(chamada.nome, chamada.args)
-                    respostas.append(RespostaFerramenta(chamada.nome, executar_ferramenta(chamada.nome, chamada.args, ctx), chamada.id))
-                turnos.append(Turno("ferramenta", respostas=respostas))
-                rodadas += 1
-                if rodadas == self.max_rodadas:
-                    avisos.append(AVISO_LIMITE_RODADAS.format(n=self.max_rodadas))
-        except ErroModelo as e:
-            yield EventoErro(e.mensagem_usuario, e.temporario)
-            yield EventoFim(resposta, [], avisos, [], completa=False)
-            return
+        avisos_base: list[str] = [AVISO_HISTORICO_CORTADO] if cortou else []
+        provedores = [self.provedor] + ([self.reserva] if self.reserva else [])
+        for posicao, provedor in enumerate(provedores):
+            # cada tentativa recomeça do zero: leituras e minutas de uma tentativa descartada não contam
+            ctx = ContextoFerramentas(self.conn, self.embedder, self.harness, documentos_conversa=list(documentos or []))
+            turnos = anteriores + [Turno("usuario", texto=pergunta)]
+            avisos, estado = list(avisos_base), {"resposta": "", "mostrou_texto": False}
+            try:
+                yield from self._tentativa(provedor, sistema, turnos, modo, ctx, avisos, estado)
+            except ErroModelo as e:
+                # principal sobrecarregado e nenhum texto da resposta mostrado: a pergunta vai inteira ao reserva
+                if e.sobrecarga and not estado["mostrou_texto"] and posicao + 1 < len(provedores):
+                    continue
+                yield EventoErro(e.mensagem_usuario, e.temporario)
+                yield EventoFim(estado["resposta"], [], avisos, [], completa=False)
+                return
+            if posicao:
+                avisos.append(AVISO_RESERVA_PROVEDOR.format(
+                    principal=self.provedor.rotulo, modelo_principal=self._nome_modelo(self.provedor, modo),
+                    reserva=provedor.rotulo, modelo_reserva=self._nome_modelo(provedor, modo)))
+            break
+        resposta = estado["resposta"]
 
         if not resposta.strip() and not ctx.documentos:
             yield EventoErro(ERRO_RESPOSTA_VAZIA, True)

@@ -26,6 +26,7 @@ class Turno:
     texto: str | None = None
     chamadas: list[ChamadaFerramenta] = field(default_factory=list)
     respostas: list[RespostaFerramenta] = field(default_factory=list)
+    bruto: object | None = None  # conteúdo original do provedor na rodada do modelo (ex.: blocos do Claude), reenviado como veio
 
 
 @dataclass
@@ -48,7 +49,13 @@ class AvisoModelo:
     texto: str
 
 
-EventoModelo = TextoParcial | PedidoFerramenta | AvisoModelo | FimModelo
+@dataclass
+class RodadaBruta:
+    conteudo: object  # conteúdo original da rodada, para o agente guardar em Turno.bruto
+
+
+EventoModelo = TextoParcial | PedidoFerramenta | AvisoModelo | RodadaBruta | FimModelo
+Esforco = Literal["consulta", "analise", "parecer"]
 
 _FIM_NORMAL = {None, "", "STOP", "FINISH_REASON_UNSPECIFIED"}
 AVISO_TRUNCADA = "A resposta do Gemini foi truncada por tamanho; peça a continuação se precisar."
@@ -63,7 +70,8 @@ class ErroModelo(Exception):
 
 
 class ModeloLLM(Protocol):
-    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str) -> Iterator[EventoModelo]: ...
+    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str,
+              esforco: Esforco | None = None) -> Iterator[EventoModelo]: ...
 
 
 def _nome_motivo(valor) -> str | None:
@@ -90,7 +98,7 @@ def criar_cliente_gemini(settings):
     from google.genai import types
 
     return genai.Client(api_key=settings.gemini_api_key or "via-proxy",
-                        http_options=types.HttpOptions(timeout=settings.gemini_timeout_s * 1000))
+                        http_options=types.HttpOptions(timeout=settings.llm_timeout_s * 1000))
 
 
 def _traduzir_erro(e: Exception) -> ErroModelo:
@@ -141,7 +149,8 @@ class GeminiLLM:
                 conteudos.append(types.Content(role="user", parts=partes))
         return conteudos
 
-    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str) -> Iterator[EventoModelo]:
+    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str,
+              esforco: Esforco | None = None) -> Iterator[EventoModelo]:  # esforço: sem efeito no Gemini
         from google.genai import types
 
         config = types.GenerateContentConfig(
@@ -205,8 +214,10 @@ class ModeloFalso:
         self._roteiro = list(roteiro)
         self.chamadas: list[dict] = []
 
-    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str) -> Iterator[EventoModelo]:
-        self.chamadas.append({"sistema": sistema, "turnos": list(turnos), "ferramentas": list(ferramentas), "modelo": modelo})
+    def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str,
+              esforco: Esforco | None = None) -> Iterator[EventoModelo]:
+        self.chamadas.append({"sistema": sistema, "turnos": list(turnos), "ferramentas": list(ferramentas), "modelo": modelo,
+                              "esforco": esforco})
         if not self._roteiro:
             raise AssertionError("ModeloFalso: roteiro esgotado")
         for item in self._roteiro.pop(0):

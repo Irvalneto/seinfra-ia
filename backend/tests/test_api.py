@@ -212,3 +212,12 @@ def test_documento_com_caractere_de_controle_e_avisos_no_evento(cliente_com):  #
     [doc] = [d for t, d in ev if t == "documento"]
     assert any("art. 999" in a for a in doc["avisos"]) and ev[-1][1]["completa"] is True
     assert c.get(doc["url"]).status_code == 200
+
+
+def test_app_nao_sobe_sem_a_chave_do_provedor(settings_teste, monkeypatch):
+    from seinfra.agente.provedores import ConfiguracaoInvalida
+    settings_teste.provedor = "claude"
+    settings_teste.anthropic_api_key = None
+    settings_teste.gemini_api_key = "via-proxy"
+    with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        criar_app(settings_teste)
