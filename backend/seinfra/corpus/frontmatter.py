@@ -7,12 +7,17 @@ from .modelos import Norma
 _ORDEM = list(Norma.model_fields)
 
 
-def escrever_norma_md(path: Path, norma: Norma, corpo: str) -> None:
+def norma_md(norma: Norma, corpo: str) -> str:
+    """O .md da norma: cabeçalho YAML com os dados da ficha, depois o corpo."""
     dados = norma.model_dump(mode="json")
     dados = {k: dados[k] for k in _ORDEM}
     cabecalho = yaml.safe_dump(dados, allow_unicode=True, sort_keys=False, width=10_000)
+    return f"---\n{cabecalho}---\n\n{corpo.strip()}\n"
+
+
+def escrever_norma_md(path: Path, norma: Norma, corpo: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"---\n{cabecalho}---\n\n{corpo.strip()}\n", encoding="utf-8")
+    path.write_text(norma_md(norma, corpo), encoding="utf-8")
 
 
 def separar_frontmatter(texto: str) -> tuple[dict, str]:
