@@ -65,3 +65,14 @@ def avaliar_agente_cmd(
     destino.write_text(relatorio_md(rel), encoding="utf-8")
     typer.echo(f"Acerto de citação: {rel.acertos_citacao:.0%} | citação não verificada: {rel.com_aviso_nao_verificada} "
                f"| incompletas: {rel.incompletas} — relatório em {destino}")
+
+
+@app.command("limpar-expirados")
+def limpar_expirados_cmd():
+    """Apaga arquivos, páginas e sumários dos documentos enviados com retenção vencida."""
+    from .processos.retencao import apagar_expirados
+
+    s = Settings()
+    conn = connect(s.database_url)
+    aplicar_schema(conn)
+    typer.echo(f"{apagar_expirados(conn, s.uploads_dir)} documento(s) expirado(s) apagado(s).")

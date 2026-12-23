@@ -79,3 +79,45 @@ def registrar_auditoria(conn: psycopg.Connection, usuario_id: int | None, acao: 
         (usuario_id, acao, list(dict.fromkeys(normas_citadas)), Jsonb(detalhe or {})),
     )
     conn.commit()
+
+
+_CAMPOS_DOC = "id, conversa_id, nome_original, tipo, tamanho_bytes, paginas_total, paginas_processadas, status, erro, criado_em, expira_em"
+
+
+def criar_documento_enviado(conn: psycopg.Connection, usuario_id: int, conversa_id: int, nome: str, tipo: str,
+                            tamanho: int, sha256: str, paginas_total: int, retencao_dias: int) -> dict:
+    linha = conn.execute(
+        f"""INSERT INTO documentos_enviados (usuario_id, conversa_id, nome_original, tipo, tamanho_bytes, sha256,
+                                             paginas_total, expira_em)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, now() + make_interval(days => %s)) RETURNING {_CAMPOS_DOC}""",
+        (usuario_id, conversa_id, nome, tipo, tamanho, sha256, paginas_total, retencao_dias),
+    ).fetchone()
+    conn.commit()
+    return dict(linha)
+
+
+def documentos_da_conversa(conn: psycopg.Connection, usuario_id: int, conversa_id: int) -> list[dict]:
+    linhas = conn.execute(f"SELECT {_CAMPOS_DOC} FROM documentos_enviados WHERE usuario_id = %s AND conversa_id = %s ORDER BY id",
+                          (usuario_id, conversa_id)).fetchall()
+    return [{**dict(l), "expirado": l["status"] == "expirado"} for l in linhas]
+
+
+def obter_documento_enviado(conn: psycopg.Connection, usuario_id: int, documento_id: int) -> dict | None:
+    linha = conn.execute(f"SELECT {_CAMPOS_DOC}, sumario FROM documentos_enviados WHERE id = %s AND usuario_id = %s",
+                         (documento_id, usuario_id)).fetchone()
+    return dict(linha) if linha else None
+
+
+def apagar_documento_enviado(conn: psycopg.Connection, usuario_id: int, documento_id: int) -> dict | None:
+    linha = conn.execute("DELETE FROM documentos_enviados WHERE id = %s AND usuario_id = %s RETURNING id, tipo",
+                         (documento_id, usuario_id)).fetchone()
+    conn.commit()
+    return dict(linha) if linha else None
+
+
+def apagar_documentos_da_conversa(conn: psycopg.Connection, usuario_id: int, conversa_id: int) -> list[dict]:
+    """Apaga os processos enviados numa conversa (com páginas e índice, em cascata); devolve id e tipo dos arquivos."""
+    linhas = conn.execute("DELETE FROM documentos_enviados WHERE usuario_id = %s AND conversa_id = %s RETURNING id, tipo",
+                          (usuario_id, conversa_id)).fetchall()
+    conn.commit()
+    return [dict(l) for l in linhas]

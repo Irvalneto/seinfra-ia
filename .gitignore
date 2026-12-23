@@ -7,3 +7,4 @@ __pycache__/
 backend/.venv/
 # PDFs originais (edições do DOE trazem dados pessoais de terceiros); URL e sha256 ficam no frontmatter
 /corpus/_originais/*.pdf
+/dados/

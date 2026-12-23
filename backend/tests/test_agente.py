@@ -157,3 +157,73 @@ def test_sem_citacoes_quando_a_resposta_nao_cita_nada(agente):  # revisão M3 (p
     modelo = ModeloFalso([_pedir("buscar_normas", consulta="medição"), _texto("Não encontrei isso no acervo.")])
     fim = list(agente(modelo).responder("x", []))[-1]
     assert fim.citacoes == []
+
+
+@pytest.fixture
+def agente_com_doc(db_mini):
+    from seinfra.processos.extracao import Pagina
+    from seinfra.processos.indice import gravar_paginas
+    from tests.conftest import criar_documento
+
+    _, did, _ = criar_documento(db_mini, paginas_total=20, status="pronto")
+    gravar_paginas(db_mini, did, [Pagina(n, f"Conteúdo da página {n} do processo.", "texto") for n in range(1, 21)], FakeEmbedder())
+    docs = [{"id": did, "nome_original": "processo.pdf", "tipo": "pdf", "status": "pronto", "paginas_total": 20,
+             "paginas_processadas": 20, "expirado": False}]
+
+    def responder(roteiro, pergunta="x"):
+        modelo = ModeloFalso(roteiro)
+        a = Agente(modelo, carregar_harness(HARNESS_PADRAO), db_mini, FakeEmbedder(), Settings())
+        return list(a.responder(pergunta, [], documentos=docs)), modelo
+    return responder, did
+
+
+def test_pagina_citada_sem_leitura_gera_aviso(agente_com_doc):  # Review Focus 4
+    responder, did = agente_com_doc
+    ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=3, fim=3), _texto("Conforme fls. 3 e fls. 230.")])
+    avisos = ev[-1].avisos
+    assert any("Página 230 do processo citada sem ter sido lida" in a for a in avisos)
+    assert not any("Página 3 " in a for a in avisos)
+
+
+def test_intervalo_de_folhas(agente_com_doc):
+    responder, did = agente_com_doc
+    ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=10, fim=12), _texto("Ver fls. 10 a 12.")])
+    assert ev[-1].avisos == []
+    ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=10, fim=12), _texto("Ver fls. 10-14.")])
+    assert [a for a in ev[-1].avisos if "Página" in a] == [
+        "Página 13 do processo citada sem ter sido lida. Confira antes de usar.",
+        "Página 14 do processo citada sem ter sido lida. Confira antes de usar."]
+
+
+def test_citacao_de_pagina_vai_para_citacoes_e_prompt_lista_documentos(agente_com_doc):
+    responder, did = agente_com_doc
+    ev, modelo = responder([_pedir("ler_paginas", documento_id=did, inicio=7, fim=7), _texto("A ART está na pág. 7.")])
+    assert {"documento_id": did, "nome": "processo.pdf", "pagina": 7} in ev[-1].citacoes
+    assert "## documentos_da_conversa" in modelo.chamadas[0]["sistema"] and "processo.pdf" in modelo.chamadas[0]["sistema"]
+    assert "ler_paginas" in [d["name"] for d in modelo.chamadas[0]["ferramentas"]]
+
+
+def test_sem_documentos_mencao_a_pagina_nao_gera_aviso(agente):
+    fim = list(agente(ModeloFalso([_texto("Publicado no DOE, p. 12.")])).responder("x", []))[-1]
+    assert not any("Página" in a for a in fim.avisos)
+
+
+@pytest.mark.parametrize("texto, esperadas", [
+    ("Conforme fls. 3 e 230.", [230]),
+    ("Às fls. 3/6 consta o contrato.", [4, 5, 6]),
+    ("Ver fls. 3, 7 e 8.", [7, 8]),
+    ("Ver fls 230.", [230]),
+    ("Folhas 3 a 5.", [4, 5]),
+])
+def test_formas_usuais_de_citar_folhas(agente_com_doc, texto, esperadas):  # revisão final #1
+    responder, did = agente_com_doc
+    ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=3, fim=3), _texto(texto)])
+    assert [a for a in ev[-1].avisos if "Página" in a] == [
+        f"Página {n} do processo citada sem ter sido lida. Confira antes de usar." for n in esperadas]
+
+
+def test_intervalo_longo_de_folhas_nao_lidas_gera_um_aviso(agente_com_doc):
+    responder, did = agente_com_doc
+    ev, _ = responder([_pedir("ler_paginas", documento_id=did, inicio=1, fim=3), _texto("Ver fls. 1 a 300.")])
+    assert [a for a in ev[-1].avisos if "Página" in a] == [
+        "Páginas 1 a 300 do processo citadas sem terem sido lidas por inteiro. Confira antes de usar."]

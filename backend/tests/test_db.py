@@ -52,3 +52,20 @@ def test_settings_modelos_e_sessao(monkeypatch):
     s = Settings()
     assert s.chat_model == "gemini-x" and s.parecer_model == "gemini-3.8-flash"
     assert s.sessao_horas == 12 and s.cookie_seguro is True
+
+
+def test_schema_documentos_enviados(db):
+    import psycopg
+    import pytest
+
+    from seinfra.config import Settings
+
+    nomes = {r["tablename"] for r in db.execute("select tablename from pg_tables where schemaname='public'")}
+    assert {"documentos_enviados", "paginas_documento"} <= nomes
+    uid = db.execute("insert into usuarios (email, nome, senha_hash) values ('d@x.br','D','h') returning id").fetchone()["id"]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.execute("""insert into documentos_enviados (usuario_id, nome_original, tipo, tamanho_bytes, sha256, status, expira_em)
+                      values (%s, 'a.pdf', 'pdf', 1, 'h', 'invalido', now())""", (uid,))
+    s = Settings()
+    assert s.retencao_dias == 90 and s.ocr == "gemini" and s.max_upload_mb == 200 and s.max_paginas == 2000
+    assert s.uploads_dir.name == "uploads"

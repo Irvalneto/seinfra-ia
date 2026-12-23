@@ -196,3 +196,21 @@ def test_settings_modelo_reserva_padrao():
     from seinfra.config import Settings
 
     assert Settings().modelo_reserva == "gemini-3.5-flash-lite"
+
+
+def test_modelo_reserva_assume_quando_o_principal_fica_sem_cota():
+    from seinfra.agente.llm import AvisoModelo
+
+    class SemCota(ClienteFalso):
+        modelos = []
+
+        def generate_content_stream(self, model, contents, config):
+            self.modelos.append(model)
+            if model == "principal":
+                raise ErroApi(429)
+            yield from super().generate_content_stream(model, contents, config)
+
+    cli = SemCota([_chunk(_parte("ok"))])
+    ev = list(GeminiLLM(cli, dormir=lambda s: None, reserva="reserva").gerar("s", [Turno("usuario", texto="x")], [], "principal"))
+    assert cli.modelos == ["principal", "reserva"]  # 429 não repete no mesmo modelo, vai direto ao reserva
+    assert any(isinstance(e, AvisoModelo) and "sem cota" in e.texto for e in ev)

@@ -59,7 +59,7 @@ class ErroModelo(Exception):
         super().__init__(mensagem_usuario)
         self.mensagem_usuario = mensagem_usuario
         self.temporario = temporario
-        self.sobrecarga = sobrecarga  # 5xx/timeout: outro modelo pode atender
+        self.sobrecarga = sobrecarga  # 5xx/timeout/cota: outro modelo (com cota própria) pode atender
 
 
 class ModeloLLM(Protocol):
@@ -95,8 +95,8 @@ def criar_cliente_gemini(settings):
 
 def _traduzir_erro(e: Exception) -> ErroModelo:
     codigo = getattr(e, "code", None)
-    if codigo == 429:
-        return ErroModelo("O limite de uso do Gemini foi atingido. Tente de novo em alguns minutos.", True)
+    if codigo == 429:  # cota é por modelo: o modelo reserva pode atender
+        return ErroModelo("O limite de uso do Gemini foi atingido. Tente de novo em alguns minutos.", True, sobrecarga=True)
     nome = e.__class__.__name__.lower()
     if (isinstance(codigo, int) and codigo >= 500) or "timeout" in nome or "connect" in nome:
         return ErroModelo("O Gemini não respondeu. Tente de novo.", True, sobrecarga=True)
@@ -162,7 +162,8 @@ class GeminiLLM:
                     continue
                 raise
             if posicao:
-                yield AvisoModelo(f"O modelo principal ({modelo}) está sobrecarregado; esta resposta usou o modelo reserva ({nome}).")
+                yield AvisoModelo(f"O modelo principal ({modelo}) está sobrecarregado ou sem cota; "
+                                  f"esta resposta usou o modelo reserva ({nome}).")
             break
         yield FimModelo()
 
