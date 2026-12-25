@@ -1,6 +1,6 @@
 # OmniRoute como provedor da SEINFRA IA (respostas, OCR e busca): design
 
-Data: 2026-12-25. Escopo e escolhas aprovados na conversa com o usuário; o texto final deste documento aguarda a aprovação dele.
+Data: 2026-12-25. Escopo e escolhas aprovados na conversa com o usuário; o texto final deste documento aguarda a aprovação dele. Revisado por um construtor independente; as perguntas dele foram respondidas aqui.
 
 ## Intenção e porquê
 
@@ -92,7 +92,13 @@ Marcadas **(usuário)** quando o usuário decidiu; **(nossa)** quando é propost
   - iguais → sobe normalmente;
   - diferentes → **não sobe**, com a mensagem "Os embeddings indexados são de <modelo> (<dim>); a configuração pede <modelo> (<dim>). Rode `seinfra-corpus reindexar`." Nunca mistura.
   - banco novo (sem nada indexado) → adota a configuração.
-- **`seinfra-corpus reindexar`**: novo comando que troca a dimensão das colunas, recria o índice (HNSW até 2.000 dimensões; acima disso, sem índice e busca exata), recalcula os embeddings do acervo (com o cache em disco por modelo que já existe, `corpus/_embeddings/<modelo>/`) e das páginas dos processos enviados (a partir do texto já gravado, sem refazer OCR), e só então grava o novo modelo/dimensão. Retomável: se a cota acabar no meio, roda de novo e continua de onde parou, e enquanto não termina a aplicação não sobe com a configuração nova.
+- **`seinfra-corpus reindexar`** — **a aplicação segue no ar durante a reindexação** (decisão delegada pelo usuário: "o que for melhor"; escolhemos esta porque, com cotas gratuitas, a reindexação pode levar dias, e a ferramenta é de uso diário):
+  - os vetores novos são calculados numa **cópia ao lado** (colunas ou tabelas-sombra com a dimensão do modelo novo); a aplicação continua buscando com o modelo antigo, sem saber da cópia;
+  - recalcula o acervo (com o cache em disco por modelo que já existe, `corpus/_embeddings/<modelo>/`) e as páginas dos processos enviados (a partir do texto já gravado, sem refazer OCR); processos que chegam durante a reindexação entram na cópia antes da troca;
+  - **retomável**: se a cota acabar, roda de novo e continua de onde parou;
+  - quando tudo está calculado, **troca de uma vez** (uma transação): a cópia vira a principal, o índice certo fica no lugar (HNSW até 2.000 dimensões; acima, sem índice e busca exata) e a linha de configuração passa a dizer o modelo novo. A partir daí, a aplicação precisa ser reiniciada com a configuração nova (a antiga deixa de subir, com a mensagem de modelo diferente);
+  - **desistir** no meio: `seinfra-corpus reindexar --cancelar` apaga a cópia; nada muda para a aplicação.
+- Enquanto não houver troca, a aplicação com a configuração nova não sobe (modelo diferente do indexado), e a com a configuração antiga funciona normalmente.
 - Falha do embedding da pergunta continua caindo na busca só textual, com o aviso atual. **Não existe reserva de embeddings** (outro modelo daria vetores incomparáveis).
 
 ### Documentação (nossa)
