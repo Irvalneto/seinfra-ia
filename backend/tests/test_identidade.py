@@ -129,3 +129,39 @@ def test_recriar_indice_volta_hnsw(db):
     ajustar_dimensao(db, 1024)
     recriar_indice(db, 1024)
     assert _tem_hnsw(db)
+
+
+# --- revisão final ---
+def test_criar_embedder_guarda_a_chave_da_configuracao():
+    assert criar_embedder(omni(), cliente_omniroute=object()).chave == identidade_embeddings(omni()).chave
+    assert criar_embedder(cfg(), cliente_gemini=object()).chave == "gemini:gemini-embedding-001:768"
+
+
+def test_identidade_sem_modelo_nunca_e_gravada(db):
+    with pytest.raises(ValueError):
+        conferir_identidade(db, IdentidadeEmbeddings("", 1024, "omniroute::1024:x", "-1024-x"))
+    db.rollback()
+    assert identidade_gravada(db) is None
+
+
+def test_primeira_subida_espera_a_outra_terminar(db):
+    """Duas primeiras subidas num banco vazio não adotam, cada uma, uma identidade diferente."""
+    import os
+
+    import psycopg
+
+    from seinfra.busca.identidade import TRAVA_IDENTIDADE
+
+    with psycopg.connect(os.environ["SEINFRA_TEST_DATABASE_URL"]) as outra:
+        outra.execute("SELECT pg_advisory_xact_lock(%s)", (TRAVA_IDENTIDADE,))  # a outra subida no meio da conferência
+        db.execute("SET lock_timeout = '200ms'")
+        db.commit()
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            conferir_identidade(db, ident())
+        db.rollback()
+        outra.rollback()
+    db.execute("SET lock_timeout = 0")
+    db.commit()
+    assert identidade_gravada(db) is None
+    conferir_identidade(db, ident())
+    assert identidade_gravada(db).chave == ident().chave

@@ -33,9 +33,15 @@ _FIM_NORMAL = {"stop", "tool_calls"}
 _ABRE, _FECHA = "<think>", "</think>"
 
 
-def criar_cliente_openai(base_url: str, api_key: str | None, timeout_s: int):
-    """Cliente OpenAI com tempo-limite; as repetições ficam com o adaptador (mesma regra do Gemini e do Claude)."""
+def criar_cliente_openai(base_url: str | None, api_key: str | None, timeout_s: int):
+    """Cliente OpenAI com tempo-limite; as repetições ficam com o adaptador (mesma regra do Gemini e do Claude).
+    Sem endereço, recusa: o SDK cairia no api.openai.com e mandaria a chave para lá."""
     import openai
+
+    if not (base_url or "").strip():
+        from .provedores import ConfiguracaoInvalida
+
+        raise ConfiguracaoInvalida("O endereço da API (base_url) não foi definido.")
 
     return openai.OpenAI(base_url=base_url, api_key=api_key or "via-proxy", timeout=timeout_s, max_retries=0)
 

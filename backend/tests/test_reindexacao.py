@@ -382,3 +382,72 @@ def test_na_troca_a_aplicacao_le_mas_nao_escreve_enquanto_calcula_o_que_falta(db
     trocar(db, novo(), e, e)
     assert e.sondas == [(True, True), (True, False)]
     assert db.execute("select count(*) n from paginas_documento where embedding is null").fetchone()["n"] == 0
+
+
+# --- revisão final: troca para outro modelo de mesma dimensão com a aplicação antiga no ar ---
+class Outro(FakeEmbedder):
+    """Outro modelo com a mesma dimensão: vetores diferentes para o mesmo texto."""
+
+    def _vetor(self, texto):
+        return super()._vetor("outro " + texto[::-1])
+
+
+def _com_chave(emb, chave):
+    emb.chave = chave  # como criar_embedder faz com a identidade configurada
+    return emb
+
+
+def test_troca_de_mesma_dimensao_a_aplicacao_antiga_nao_mistura_vetores(db_mini, caplog):
+    db = db_mini
+    _reindexar(db, novo(768), Outro(768))
+    assert dimensao_das_colunas(db) == 768 and identidade_gravada(db).chave == novo(768).chave
+    antigo = _com_chave(FakeEmbedder(768), ANTIGA.chave)  # aplicação antiga, ainda não reiniciada
+    _, did, _ = criar_documento(db, paginas_total=1)
+    with caplog.at_level(logging.WARNING):
+        assert gravar_paginas(db, did, [Pagina(1, "contrato assinado", "texto")], antigo) is False
+        assert _vetor_da_pagina(db, did, 1) is None
+        r = buscar(db, antigo, "medição de obra GEO-Obras")
+        assert r and r[0].norma_id == "in-22-2021-tcmpa"
+        assert buscar(db, antigo, "medição de obra", Filtros(orgaos=["TCM-PA"]))[0].norma_id == "in-22-2021-tcmpa"
+        assert buscar_no_processo(db, antigo, did, "contrato assinado")[0].numero == 1
+    assert "busca só textual" in caplog.text and "busca no processo só textual" in caplog.text
+    assert "gravadas sem embedding" in caplog.text
+    # a aplicação reiniciada com a configuração nova grava e busca com vetores
+    atual = _com_chave(Outro(768), novo(768).chave)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        assert gravar_paginas(db, did, [Pagina(2, "medição da obra", "texto")], atual) is True
+        assert buscar(db, atual, "medição de obra GEO-Obras")[0].norma_id == "in-22-2021-tcmpa"
+    assert caplog.text == ""
+    esperado = Outro(768).embed_documentos([texto_embedding_pagina(2, "medição da obra")])[0]
+    assert np.allclose(_vetor_da_pagina(db, did, 2).to_numpy(), esperado, atol=1e-6)
+
+
+def test_completar_paginas_sem_embedding(db_mini):
+    from seinfra.busca.reindexacao import completar_paginas, paginas_sem_embedding
+
+    db = db_mini
+    _reindexar(db, novo(768), Outro(768))
+    antigo = _com_chave(FakeEmbedder(768), ANTIGA.chave)
+    _, did, _ = criar_documento(db, paginas_total=3)
+    gravar_paginas(db, did, [Pagina(1, "contrato assinado", "texto"), Pagina(2, "", "pendente_ocr"),
+                             Pagina(3, "medição da obra", "texto")], antigo)
+    assert paginas_sem_embedding(db) == 2
+    e = Contador(768)
+    assert completar_paginas(db, _com_chave(e, novo(768).chave)) == 2
+    assert sorted(e.textos) == sorted([texto_embedding_pagina(1, "contrato assinado"),
+                                       texto_embedding_pagina(3, "medição da obra")])
+    esperado = Contador(768).embed_documentos([texto_embedding_pagina(1, "contrato assinado")])[0]
+    assert np.allclose(_vetor_da_pagina(db, did, 1).to_numpy(), esperado, atol=1e-6)
+    assert _vetor_da_pagina(db, did, 2) is None
+    assert paginas_sem_embedding(db) == 0 and completar_paginas(db, e) == 0
+
+
+def test_completar_paginas_com_outro_modelo_nao_grava(db_mini):
+    from seinfra.busca.reindexacao import completar_paginas, paginas_sem_embedding
+
+    db = db_mini
+    _, did, _ = criar_documento(db, paginas_total=1)
+    gravar_paginas(db, did, [Pagina(1, "contrato assinado", "texto")], None)
+    assert completar_paginas(db, _com_chave(Outro(768), novo(768).chave)) == 0
+    assert paginas_sem_embedding(db) == 1 and _vetor_da_pagina(db, did, 1) is None

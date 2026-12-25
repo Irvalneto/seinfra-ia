@@ -264,3 +264,11 @@ def test_padroes_novos(config):
     assert s.embeddings == "gemini" and s.embed_prefixo_consulta == "" and s.embed_prefixo_documento == ""
     assert s.omniroute_embed_pedir_dimensao is False and s.omniroute_segurar_texto is False
     assert s.omniroute_chat_model is None and s.omniroute_base_url is None
+
+
+def test_env_example_nao_exige_sempre_a_chave_do_gemini():  # revisão final: só quem usa o Gemini precisa da chave
+    from pathlib import Path
+
+    exemplo = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
+    assert "sempre obrigatória" not in exemplo
+    assert "GEMINI_API_KEY" in exemplo

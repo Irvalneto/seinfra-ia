@@ -56,12 +56,22 @@ def avaliar_agente_cmd(
 ):
     """Roda o agente nas perguntas-gabarito e mede o acerto de citação."""
     from .agente.avaliacao import avaliar_agente, relatorio_md
+    from .agente.provedores import ConfiguracaoInvalida, validar_chaves
 
     s = Settings()
+    try:  # antes de gravar a identidade no banco ou criar qualquer cliente
+        validar_chaves(s)
+    except ConfiguracaoInvalida as erro:
+        typer.echo(str(erro))
+        raise typer.Exit(1)
     perguntas = yaml.safe_load((corpus / "perguntas-gabarito.yaml").read_text(encoding="utf-8")) or []
     conn = connect(s.database_url)
     aplicar_schema(conn)
-    from .busca.identidade import IdentidadeDiferente, conferir_identidade, identidade_embeddings
+    from .busca.identidade import (
+        IdentidadeDiferente,
+        conferir_identidade,
+        identidade_embeddings,
+    )
 
     try:
         conferir_identidade(conn, identidade_embeddings(s))

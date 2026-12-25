@@ -475,3 +475,11 @@ def test_fim_traz_o_modelo_que_respondeu():
 def test_fim_sem_modelo_no_stream_fica_vazio():
     llm, _ = _llm([[_chunk("Olá", fim="stop")]])
     assert _gerar(llm)[-1] == FimModelo(modelo=None)
+
+
+@pytest.mark.parametrize("base_url", [None, "", "  "])
+def test_criar_cliente_sem_endereco_recusa(base_url):  # revisão final: nunca cair no api.openai.com do SDK
+    from seinfra.agente.provedores import ConfiguracaoInvalida
+
+    with pytest.raises(ConfiguracaoInvalida):
+        criar_cliente_openai(base_url, "chave", 30)

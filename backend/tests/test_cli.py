@@ -69,6 +69,7 @@ def test_cli_indexar_para_na_cota_diaria_e_pendentes_conta_o_que_falta(tmp_path,
     from seinfra.busca.embeddings import CotaDiariaEsgotada, FakeEmbedder
 
     monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("GEMINI_API_KEY", "via-proxy")  # a configuração é validada antes do embedder
     _manifesto(tmp_path, "Art. 1º Fica instituído o Sistema de Controle Interno.\n\nArt. 2º Compete à AGM.")
     assert runner.invoke(app, ["montar", "--corpus", str(tmp_path)]).exit_code == 0
 
@@ -161,3 +162,188 @@ def test_cli_reindexar_recusa_outra_em_andamento(db_mini, monkeypatch, tmp_path)
     r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
     assert r.exit_code == 1
     assert "Há uma reindexação para jina (512) em andamento; cancele com seinfra-corpus reindexar --cancelar." in r.output
+
+
+# --- revisão final: configuração validada antes de criar qualquer cliente; erros sem traceback ---
+import httpx
+import openai
+import pytest
+
+from seinfra.busca.identidade import identidade_gravada
+
+
+def _sem_cliente(monkeypatch):
+    import seinfra.agente.openai_compat as oc
+
+    def proibido(*a, **kw):
+        raise AssertionError("cliente criado com a configuração inválida")
+
+    monkeypatch.setattr(oc, "criar_cliente_openai", proibido)
+
+
+def _sem_traceback(r):
+    assert r.exception is None or isinstance(r.exception, SystemExit), r.exception
+
+
+@pytest.mark.parametrize("comando", [["indexar"], ["pendentes"], ["buscar", "medição"], ["avaliar"], ["reindexar"]])
+def test_cli_sem_endereco_do_omniroute_recusa_sem_criar_cliente(db, monkeypatch, tmp_path, comando):
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("SEINFRA_EMBEDDINGS", "omniroute")
+    monkeypatch.setenv("SEINFRA_OMNIROUTE_EMBED_MODEL", "baai/bge-m3")
+    monkeypatch.setenv("SEINFRA_EMBED_DIM", "1024")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "nao-e-uma-chave")
+    monkeypatch.delenv("SEINFRA_OMNIROUTE_BASE_URL", raising=False)
+    _sem_cliente(monkeypatch)
+    corpus = [] if comando[0] == "buscar" else ["--corpus", str(tmp_path)]
+    r = runner.invoke(app, comando + corpus)
+    assert r.exit_code == 1, r.output
+    assert "SEINFRA_EMBEDDINGS=omniroute exige SEINFRA_OMNIROUTE_BASE_URL." in r.output
+    _sem_traceback(r)
+    db.rollback()
+    assert identidade_gravada(db) is None
+    assert db.execute("select count(*) n from reindexacao").fetchone()["n"] == 0
+
+
+def test_cli_sem_modelo_de_embeddings_nao_grava_identidade(db, monkeypatch, tmp_path):
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("SEINFRA_EMBEDDINGS", "omniroute")
+    monkeypatch.setenv("SEINFRA_OMNIROUTE_BASE_URL", "http://omniroute:20128/v1")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "nao-e-uma-chave")
+    monkeypatch.delenv("SEINFRA_OMNIROUTE_EMBED_MODEL", raising=False)
+    _sem_cliente(monkeypatch)
+    for comando in (["indexar", "--corpus", str(tmp_path)], ["reindexar", "--corpus", str(tmp_path)]):
+        r = runner.invoke(app, comando)
+        assert r.exit_code == 1 and "SEINFRA_EMBEDDINGS=omniroute exige SEINFRA_OMNIROUTE_EMBED_MODEL." in r.output
+        _sem_traceback(r)
+    db.rollback()
+    assert identidade_gravada(db) is None
+
+
+def test_cli_gemini_sem_chave_recusa_com_a_mensagem_fixa(db, monkeypatch, tmp_path):
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    r = runner.invoke(app, ["buscar", "medição"])
+    assert r.exit_code == 1 and "A busca do acervo usa os embeddings do Gemini: defina GEMINI_API_KEY." in r.output
+    _sem_traceback(r)
+
+
+def _erro_api(status, mensagem="Incorrect API key provided: sk-abc***********XYZW"):
+    req = httpx.Request("POST", "https://api.openai.com/v1/embeddings")
+    return openai.APIStatusError(mensagem, response=httpx.Response(status, request=req), body=None)
+
+
+class _Quebrado:
+    def __init__(self, erro, dim=768):
+        self.erro, self.dim = erro, dim
+
+    def embed_documentos(self, textos):
+        raise self.erro
+
+    def embed_consulta(self, texto):
+        raise self.erro
+
+
+def test_cli_indexar_nao_mostra_o_texto_do_erro_da_api(tmp_path, db, monkeypatch):
+    from seinfra import cli
+
+    monkeypatch.setenv("SEINFRA_FAKE_EMBEDDER", "1")
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    _manifesto(tmp_path, "Art. 1º Fica instituído o Sistema de Controle Interno.")
+    assert runner.invoke(app, ["montar", "--corpus", str(tmp_path)]).exit_code == 0
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: _Quebrado(_erro_api(401)))
+    r = runner.invoke(app, ["indexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1 and "APIStatusError" in r.output and "401" in r.output
+    assert "XYZW" not in r.output and "Incorrect" not in r.output
+    _sem_traceback(r)
+
+
+@pytest.mark.parametrize("erro, esperado", [
+    (_erro_api(400), "APIStatusError, código 400"),
+    (openai.APIConnectionError(request=httpx.Request("POST", "http://o/v1/embeddings")), "APIConnectionError"),
+])
+def test_cli_reindexar_erro_da_api_sem_traceback_e_sem_o_texto(db_mini, monkeypatch, tmp_path, erro, esperado):
+    from seinfra import cli
+
+    _env_reindexar(monkeypatch)
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: _Quebrado(erro, 1024))
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1 and esperado in r.output and "XYZW" not in r.output
+    assert "rode seinfra-corpus reindexar de novo" in r.output
+    _sem_traceback(r)
+
+
+def test_cli_reindexar_dimensao_errada_sem_traceback(db_mini, monkeypatch, tmp_path):
+    from seinfra import cli
+    from seinfra.busca.embeddings import DimensaoInesperada
+
+    _env_reindexar(monkeypatch)
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: _Quebrado(DimensaoInesperada("baai/bge-m3", 768, 1024), 1024))
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1
+    assert "O modelo de embeddings baai/bge-m3 devolveu 768 dimensões; SEINFRA_EMBED_DIM=1024." in r.output
+    assert "seinfra-corpus reindexar --cancelar" in r.output
+    _sem_traceback(r)
+
+
+def test_cli_reindexar_troca_recusada_sem_traceback(db_mini, monkeypatch, tmp_path):
+    from seinfra.busca import reindexacao
+
+    _env_reindexar(monkeypatch)
+
+    def recusa(*a, **kw):
+        raise RuntimeError("2 textos ficaram sem o embedding novo; nada foi trocado.")
+
+    monkeypatch.setattr(reindexacao, "trocar", recusa)
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1 and "2 textos ficaram sem o embedding novo; nada foi trocado." in r.output
+    _sem_traceback(r)
+
+
+def test_cli_reindexar_cancelar_com_tabelas_ocupadas_sem_traceback(db_mini, monkeypatch):
+    from seinfra.busca import reindexacao
+
+    _env_reindexar(monkeypatch)
+
+    def ocupadas(*a, **kw):
+        raise reindexacao.TabelasOcupadas("A aplicação está usando as tabelas da busca; rode seinfra-corpus "
+                                          "reindexar --cancelar de novo.")
+
+    monkeypatch.setattr(reindexacao, "cancelar", ocupadas)
+    r = runner.invoke(app, ["reindexar", "--cancelar"])
+    assert r.exit_code == 1 and "rode seinfra-corpus reindexar --cancelar de novo." in r.output
+    _sem_traceback(r)
+
+
+def test_cli_reindexar_completa_as_paginas_enviadas_entre_a_troca_e_o_reinicio(db_mini, monkeypatch, tmp_path):
+    from seinfra.busca.embeddings import FakeEmbedder
+    from seinfra.processos.extracao import Pagina
+    from seinfra.processos.indice import gravar_paginas
+    from tests.conftest import criar_documento
+
+    _env_reindexar(monkeypatch)
+    assert runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)]).exit_code == 0
+    antigo = FakeEmbedder(768)
+    antigo.chave = "fake:768"  # a aplicação antiga, ainda não reiniciada
+    db_mini.rollback()
+    _, did, _ = criar_documento(db_mini, paginas_total=2)
+    assert gravar_paginas(db_mini, did, [Pagina(1, "contrato assinado", "texto"), Pagina(2, "medição", "texto")],
+                          antigo) is False
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 0, r.output
+    assert "Embeddings de fake (1024) completados em 2 página(s) sem vetor." in r.output
+    assert db_mini.execute("select count(*) n from paginas_documento where embedding is null").fetchone()["n"] == 0
+    db_mini.rollback()
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 0 and "Os embeddings já são de fake (1024); nada a fazer." in r.output
+
+
+def test_cli_montar_ocr_sem_endereco_do_omniroute_recusa_sem_criar_cliente(monkeypatch, tmp_path):
+    monkeypatch.setenv("SEINFRA_OCR", "omniroute")
+    monkeypatch.setenv("SEINFRA_OMNIROUTE_OCR_MODEL", "visao")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "nao-e-uma-chave")
+    monkeypatch.delenv("SEINFRA_OMNIROUTE_BASE_URL", raising=False)
+    _sem_cliente(monkeypatch)
+    _manifesto(tmp_path, "Art. 1º Fica instituído o Sistema de Controle Interno.")
+    r = runner.invoke(app, ["montar", "--ocr", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1 and "SEINFRA_OCR=omniroute exige SEINFRA_OMNIROUTE_BASE_URL." in r.output
+    _sem_traceback(r)

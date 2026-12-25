@@ -188,6 +188,7 @@ class CacheEmbedder:
     def __init__(self, interno: Embedder, pasta: Path, lote: int = 50):
         self._interno, self._pasta, self._lote = interno, Path(pasta), lote
         self.dim = interno.dim
+        self.chave = getattr(interno, "chave", None)
 
     def _arquivo(self, texto: str) -> Path:
         h = hashlib.sha256(texto.encode("utf-8")).hexdigest()

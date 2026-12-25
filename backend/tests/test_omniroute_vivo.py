@@ -14,6 +14,7 @@ from seinfra.agente.llm import (
     Turno,
 )
 from seinfra.agente.openai_compat import OpenAICompativelLLM, criar_cliente_openai
+from seinfra.busca.embeddings import OmniRouteEmbedder
 from seinfra.busca.identidade import criar_embedder
 from seinfra.config import Settings
 from seinfra.ocr import OmniRouteOcr
@@ -65,6 +66,10 @@ def test_omniroute_ocr_le_pagina_png():
 
 def test_omniroute_embeddings_em_lote_com_a_dimensao_configurada():
     s = Settings()
-    emb = criar_embedder(s, cliente_omniroute=_cliente(s))
+    if not s.omniroute_embed_model:
+        pytest.skip("SEINFRA_OMNIROUTE_EMBED_MODEL não definida")
+    # sempre o embedder do OmniRoute, qualquer que seja SEINFRA_EMBEDDINGS
+    emb = criar_embedder(s.model_copy(update={"embeddings": "omniroute"}), cliente_omniroute=_cliente(s))
+    assert isinstance(emb, OmniRouteEmbedder)
     vetores = emb.embed_documentos(["Art. 1º Teste", "Dispensa de licitação"])
     assert len(vetores) == 2 and all(len(v) == s.embed_dim for v in vetores)

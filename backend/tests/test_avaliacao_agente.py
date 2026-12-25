@@ -39,9 +39,37 @@ def test_cli_avaliar_agente_grava_relatorio(db_mini, tmp_path, monkeypatch):
     (tmp_path / "perguntas-gabarito.yaml").write_text(yaml.safe_dump(PERGUNTAS, allow_unicode=True), encoding="utf-8")
     monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
     monkeypatch.setenv("SEINFRA_FAKE_EMBEDDER", "1")
+    monkeypatch.setenv("GEMINI_API_KEY", "via-proxy")  # a configuração é validada antes de tudo
     monkeypatch.setattr(cli, "_criar_agente", lambda s, conn: _agente(conn, ROTEIRO))
     r = CliRunner().invoke(cli.app, ["avaliar-agente", "--corpus", str(tmp_path), "--espera-s", "0"])
     assert r.exit_code == 0, r.output
     assert "Acerto de citação: 50%" in r.output
     md = (tmp_path / "_relatorios" / "avaliacao-agente.md").read_text(encoding="utf-8")
     assert "# Avaliação do agente" in md and "O que é empreitada?" in md
+
+
+def test_cli_avaliar_agente_valida_a_configuracao_antes_de_tudo(db, tmp_path, monkeypatch):
+    """Revisão final: nada de identidade gravada nem cliente criado com a configuração incompleta."""
+    import yaml
+
+    import seinfra.admin_cli as cli
+    import seinfra.agente.openai_compat as oc
+    from seinfra.busca.identidade import identidade_gravada
+
+    def proibido(*a, **kw):
+        raise AssertionError("cliente criado com a configuração inválida")
+
+    (tmp_path / "perguntas-gabarito.yaml").write_text(yaml.safe_dump(PERGUNTAS, allow_unicode=True), encoding="utf-8")
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("GEMINI_API_KEY", "via-proxy")
+    monkeypatch.setenv("SEINFRA_EMBEDDINGS", "omniroute")
+    monkeypatch.setenv("SEINFRA_OMNIROUTE_EMBED_MODEL", "baai/bge-m3")
+    monkeypatch.setenv("SEINFRA_EMBED_DIM", "1024")
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "nao-e-uma-chave")
+    monkeypatch.delenv("SEINFRA_OMNIROUTE_BASE_URL", raising=False)
+    monkeypatch.setattr(oc, "criar_cliente_openai", proibido)
+    r = CliRunner().invoke(cli.app, ["avaliar-agente", "--corpus", str(tmp_path), "--espera-s", "0"])
+    assert r.exit_code == 1 and "SEINFRA_EMBEDDINGS=omniroute exige SEINFRA_OMNIROUTE_BASE_URL." in r.output
+    assert r.exception is None or isinstance(r.exception, SystemExit), r.exception
+    db.rollback()
+    assert identidade_gravada(db) is None

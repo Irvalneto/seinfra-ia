@@ -9,6 +9,7 @@ import psycopg
 
 from ..busca.embeddings import Embedder
 from ..busca.hibrida import RRF_K, preparar_consulta_textual
+from ..busca.identidade import IdentidadeDiferente, embedder_confere
 from .extracao import Pagina
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,11 @@ def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pa
 
     try:
         with conn.transaction(), conn.cursor() as cur:
+            if vetores and not embedder_confere(conn, embedder, "paginas_documento", escrita=True):
+                # troca para outro modelo feita com esta aplicação no ar: grava o texto sem vetor; o
+                # `seinfra-corpus reindexar` com a configuração nova completa depois
+                logger.warning("embeddings das páginas são de outro modelo que o indexado; gravadas sem embedding")
+                vetores, ok = {}, False
             cur.executemany(sql, _linhas(True))
     except psycopg.errors.DataException as e:  # dimensão do banco mudou: grava o texto sem vetor
         logger.warning("vetores das páginas incompatíveis com o banco (%s); gravadas sem embedding", e.__class__.__name__)
@@ -99,6 +105,8 @@ def buscar_no_processo(conn: psycopg.Connection, embedder: Embedder, documento_i
     try:
         vetor = np.array(embedder.embed_consulta(consulta), dtype=np.float32)
         with conn.transaction():
+            if not embedder_confere(conn, embedder, "paginas_documento", escrita=False):
+                raise IdentidadeDiferente("embedder de outro modelo que o indexado")
             vetoriais = conn.execute(
                 f"""SELECT documento_id, numero, texto, origem FROM paginas_documento
                     WHERE documento_id = %s AND embedding IS NOT NULL ORDER BY embedding <=> %s LIMIT {TOP_CANDIDATOS}""",

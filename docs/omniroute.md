@@ -71,8 +71,13 @@ O app se recusa a iniciar se o modelo indexado difere do configurado. Para troca
 1. Com o app rodando na configuração **antiga**, rode o comando com as variáveis **novas**
    (`SEINFRA_EMBEDDINGS`, `SEINFRA_OMNIROUTE_EMBED_MODEL`, `SEINFRA_EMBED_DIM`, prefixos): `seinfra-corpus reindexar`.
 2. Se a cota acabar, o comando diz quantos textos faltam; rode de novo para continuar de onde parou.
-3. Ao fim, a troca é feita de uma vez. **Reinicie o app** com a configuração nova.
-4. Para desistir no meio, rode `seinfra-corpus reindexar --cancelar`; nada muda na busca.
+3. Ao fim, a troca é feita de uma vez. **Reinicie o app** com a configuração nova logo em seguida. Até o reinício,
+   o app antigo busca só por texto e grava as páginas enviadas sem embedding (nunca mistura vetores de modelos
+   diferentes).
+4. Depois de reiniciar com a configuração nova, rode `seinfra-corpus reindexar` mais uma vez: ele completa os
+   embeddings das páginas enviadas entre a troca e o reinício e diz quantas completou.
+5. Para desistir no meio, rode `seinfra-corpus reindexar --cancelar`; nada muda na busca. Se o comando disser que o
+   modelo devolveu outra dimensão, corrija `SEINFRA_EMBED_DIM` e rode `--cancelar` antes de começar de novo.
 
 Depois da troca, compare a qualidade com `seinfra-corpus avaliar` (recall@k).
 
@@ -87,6 +92,10 @@ Depois da troca, compare a qualidade com `seinfra-corpus avaliar` (recall@k).
 
 ```
 SEINFRA_TESTE_VIVO=1 SEINFRA_OMNIROUTE_BASE_URL=... OMNIROUTE_API_KEY=... \
-SEINFRA_OMNIROUTE_CHAT_MODEL=... SEINFRA_OMNIROUTE_OCR_MODEL=... SEINFRA_OMNIROUTE_EMBED_MODEL=... \
+SEINFRA_OMNIROUTE_CHAT_MODEL=... SEINFRA_OMNIROUTE_OCR_MODEL=... \
+SEINFRA_OMNIROUTE_EMBED_MODEL=... SEINFRA_EMBED_DIM=<dimensão do modelo> \
 uv run pytest tests/test_omniroute_vivo.py -v
 ```
+
+O teste de embeddings usa sempre o OmniRoute, qualquer que seja `SEINFRA_EMBEDDINGS`, e é pulado sem
+`SEINFRA_OMNIROUTE_EMBED_MODEL`. `SEINFRA_EMBED_DIM` deve ser a dimensão que o modelo devolve.

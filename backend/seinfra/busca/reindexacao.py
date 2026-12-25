@@ -15,7 +15,12 @@ import psycopg
 
 from ..processos.indice import texto_embedding_pagina
 from .embeddings import Embedder
-from .identidade import LIMITE_HNSW, IdentidadeEmbeddings, gravar_identidade
+from .identidade import (
+    LIMITE_HNSW,
+    IdentidadeEmbeddings,
+    embedder_confere,
+    gravar_identidade,
+)
 from .indexador import texto_embedding_dispositivo
 
 TABELAS = ("dispositivos", "paginas_documento")
@@ -78,6 +83,8 @@ def iniciar_ou_retomar(conn: psycopg.Connection, ident: IdentidadeEmbeddings, *,
                        espera_lock_s: float = 3.0, dormir: Callable[[float], None] = time.sleep) -> None:
     if not isinstance(ident.dim, int) or ident.dim <= 0:
         raise ValueError("dimensão inválida")
+    if not ident.modelo.strip():
+        raise ValueError("modelo de embeddings não definido")
     atual = em_andamento(conn)
     conn.commit()
     if atual is not None:
@@ -193,6 +200,38 @@ def trocar(conn: psycopg.Connection, ident: IdentidadeEmbeddings, emb_acervo: Em
 
     _com_bloqueio(conn, passo, "A aplicação está usando as tabelas da busca e a troca não pôde ser feita; o que já "
                   "foi calculado está salvo; rode seinfra-corpus reindexar de novo.", tentativas, espera_lock_s, dormir)
+
+
+def paginas_sem_embedding(conn: psycopg.Connection) -> int:
+    """Páginas com texto e sem vetor: enviadas entre a troca e o reinício da aplicação, ou sem cota no envio."""
+    return conn.execute(
+        f"SELECT count(*) AS n FROM paginas_documento WHERE embedding IS NULL AND {_PAGINA_COM_TEXTO}").fetchone()["n"]
+
+
+def completar_paginas(conn: psycopg.Connection, emb_paginas: Embedder, lote: int = LOTE) -> int:
+    """Calcula o vetor das páginas com texto e sem embedding, com commit a cada lote; devolve quantas completou.
+    Só grava se o modelo do embedder é o indexado e o texto ainda é o que foi enviado ao modelo."""
+    feitas, ultima = 0, (0, 0)
+    while True:
+        linhas = conn.execute(
+            f"""SELECT documento_id, numero, texto FROM paginas_documento
+                WHERE embedding IS NULL AND {_PAGINA_COM_TEXTO} AND (documento_id, numero) > (%s, %s)
+                ORDER BY documento_id, numero LIMIT %s""", (*ultima, lote)).fetchall()
+        conn.commit()
+        if not linhas:
+            return feitas
+        vetores = emb_paginas.embed_documentos([texto_embedding_pagina(l["numero"], l["texto"]) for l in linhas])
+        with conn.transaction(), conn.cursor() as cur:
+            if not embedder_confere(conn, emb_paginas, "paginas_documento", escrita=True):
+                return feitas
+            cur.executemany(
+                """UPDATE paginas_documento SET embedding = %s
+                   WHERE documento_id = %s AND numero = %s AND texto = %s AND embedding IS NULL""",
+                [(np.array(v, dtype=np.float32), l["documento_id"], l["numero"], l["texto"])
+                 for l, v in zip(linhas, vetores, strict=True)])
+            feitas += cur.rowcount
+        conn.commit()
+        ultima = (linhas[-1]["documento_id"], linhas[-1]["numero"])
 
 
 def _ha_sombra(conn: psycopg.Connection) -> bool:

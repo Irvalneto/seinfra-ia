@@ -68,12 +68,15 @@ def _exigir_chave(settings, nome: str, variavel: str, funcao: str) -> None:
     raise ConfiguracaoInvalida(f"{variavel}={nome} exige {_VARIAVEL_CHAVE[nome]}.")
 
 
-def validar_chaves(settings) -> None:
+def validar_chaves(settings, apenas: set[str] | None = None) -> None:
     """Recusa a configuração sem a chave de que ela precisa; a mensagem nomeia a variável, nunca o valor.
 
     Cada provedor só é exigido por quem o usa: o Gemini, por exemplo, não é necessário com tudo no OmniRoute.
+    `apenas` limita a conferência ao que o comando usa (ex.: {"embeddings"} na CLI do acervo).
     """
     uso = _funcoes_por_provedor(settings)
+    if apenas is not None:
+        uso = {nome: usadas for nome, todas in uso.items() if (usadas := [(v, f) for v, f in todas if f in apenas])}
     for nome, funcoes in uso.items():
         for variavel, funcao in funcoes:
             _exigir_chave(settings, nome, variavel, funcao)

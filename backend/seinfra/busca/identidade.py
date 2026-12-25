@@ -42,22 +42,40 @@ def identidade_embeddings(settings: Settings) -> IdentidadeEmbeddings:
 
 
 def criar_embedder(settings: Settings, cliente_gemini=None, cliente_omniroute=None):
+    """O embedder leva a `chave` da identidade configurada: a busca e a gravação conferem com a do banco."""
     if settings.embeddings == "omniroute":
         from ..agente.openai_compat import criar_cliente_openai
         from .embeddings import OmniRouteEmbedder
 
         cliente = cliente_omniroute or criar_cliente_openai(
             settings.omniroute_base_url, settings.omniroute_api_key, settings.llm_timeout_s)
-        return OmniRouteEmbedder(cliente, settings.omniroute_embed_model, settings.embed_dim,
-                                 settings.embed_prefixo_consulta, settings.embed_prefixo_documento,
-                                 settings.omniroute_embed_pedir_dimensao)
-    from ..agente.llm import criar_cliente_gemini
-    from .embeddings import GeminiEmbedder
+        emb = OmniRouteEmbedder(cliente, settings.omniroute_embed_model, settings.embed_dim,
+                                settings.embed_prefixo_consulta, settings.embed_prefixo_documento,
+                                settings.omniroute_embed_pedir_dimensao)
+    else:
+        from ..agente.llm import criar_cliente_gemini
+        from .embeddings import GeminiEmbedder
 
-    return GeminiEmbedder(cliente_gemini or criar_cliente_gemini(settings), settings.embed_model, settings.embed_dim)
+        emb = GeminiEmbedder(cliente_gemini or criar_cliente_gemini(settings), settings.embed_model, settings.embed_dim)
+    emb.chave = identidade_embeddings(settings).chave
+    return emb
+
+
+def embedder_confere(conn: psycopg.Connection, embedder, tabela: str, escrita: bool) -> bool:
+    """Os vetores de `embedder` são do modelo indexado? Chamar dentro da transação que lê ou grava os vetores: o
+    bloqueio da tabela segura a troca da reindexação até o fim dela, e a identidade lida vale para o que vem
+    depois. Depois de uma troca para outro modelo, a aplicação antiga (ainda não reiniciada) não mistura vetores,
+    mesmo com a dimensão igual. Embedder sem `chave` (testes) não é conferido."""
+    chave = getattr(embedder, "chave", None)
+    if chave is None:
+        return True
+    conn.execute(f"LOCK TABLE {tabela} IN {'ROW EXCLUSIVE' if escrita else 'ACCESS SHARE'} MODE")
+    r = conn.execute("SELECT chave FROM identidade_busca").fetchone()
+    return r is not None and r["chave"] == chave
 
 
 LIMITE_HNSW = 2000
+TRAVA_IDENTIDADE = 7_150_001  # pg_advisory_xact_lock: uma conferência de identidade por vez
 
 
 class IdentidadeDiferente(RuntimeError):
@@ -73,6 +91,8 @@ def identidade_gravada(conn: psycopg.Connection) -> IdentidadeEmbeddings | None:
 
 
 def gravar_identidade(conn: psycopg.Connection, ident: IdentidadeEmbeddings) -> None:
+    if not ident.modelo.strip():  # configuração incompleta nunca vira identidade do banco
+        raise ValueError("modelo de embeddings não definido")
     conn.execute(
         """INSERT INTO identidade_busca (id, chave, modelo, dim) VALUES (true, %s, %s, %s)
            ON CONFLICT (id) DO UPDATE SET chave = EXCLUDED.chave, modelo = EXCLUDED.modelo,
@@ -114,6 +134,8 @@ def _mensagem(gravada: IdentidadeEmbeddings, pedida: IdentidadeEmbeddings) -> st
 
 def conferir_identidade(conn: psycopg.Connection, ident: IdentidadeEmbeddings) -> None:
     """Idempotente. Banco novo adota a configuração; banco antigo com vetores vale como Gemini 768."""
+    # duas primeiras subidas num banco vazio não adotam, cada uma, uma identidade
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (TRAVA_IDENTIDADE,))
     gravada = identidade_gravada(conn)
     if gravada is None:
         if _ha_vetores(conn):
