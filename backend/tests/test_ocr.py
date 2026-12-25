@@ -169,3 +169,107 @@ def test_claude_ocr_cortado_por_tamanho_vai_a_reserva():  # revisão final M4 (p
     from seinfra.ocr import ClaudeOcr
     o = OcrComReserva(ClaudeOcr(ClienteOcrClaude(_resposta("metade", motivo="max_tokens")), "m"), Motor("tesseract"))
     assert o.texto_da_pagina(b"") == "tesseract-1"
+
+
+# --- OmniRoute (Plano 7) ---
+
+class _FimOmni:
+    def __init__(self, texto, motivo="stop"):
+        self.choices = [NS(message=NS(content=texto), finish_reason=motivo)]
+
+
+class ClienteOmni:
+    """Cliente openai falso: respostas/erros em sequência; guarda os pedidos."""
+
+    def __init__(self, *respostas):
+        self._respostas = list(respostas)
+        self.chamadas = []
+        self.chat = NS(completions=NS(create=self._create))
+
+    def _create(self, **kw):
+        self.chamadas.append(kw)
+        r = self._respostas.pop(0) if len(self._respostas) > 1 else self._respostas[0]
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def _erro_http(status):
+    import httpx
+    import openai
+    req = httpx.Request("POST", "https://omni.exemplo/v1/chat/completions")
+    return openai.APIStatusError("x", response=httpx.Response(status, request=req), body=None)
+
+
+def test_omniroute_ocr_manda_imagem_e_instrucao():
+    from seinfra.ocr import PROMPT_OCR, OmniRouteOcr
+    cliente = ClienteOmni(_FimOmni("  TEXTO \n"))
+    o = OmniRouteOcr(cliente, "visao")
+    assert o.texto_da_pagina(b"\x89PNG") == "TEXTO" and o.ultimo_motor == "omniroute"
+    kw = cliente.chamadas[0]
+    assert kw["model"] == "visao" and kw["max_tokens"] == 8000 and not kw.get("stream")
+    conteudo = kw["messages"][0]["content"]
+    assert conteudo[0]["image_url"]["url"].startswith("data:image/png;base64,")
+    assert conteudo[1]["text"] == PROMPT_OCR
+
+
+@pytest.mark.parametrize("status", [429, 402])
+def test_cota_ou_credito_passa_o_resto_ao_tesseract(status):
+    from seinfra.ocr import OmniRouteOcr
+    cliente = ClienteOmni(_erro_http(status))
+    tess = Motor("tesseract")
+    o = OcrComReserva(OmniRouteOcr(cliente, "m"), tess)
+    assert o.texto_da_pagina(b"") == "tesseract-1" and o.texto_da_pagina(b"") == "tesseract-2"
+    assert len(cliente.chamadas) == 1 and o.ultimo_motor == "tesseract"
+
+
+def test_cota_do_omniroute_tem_mensagem_fixa():
+    from seinfra.ocr import OmniRouteOcr
+    with pytest.raises(CotaOcrEsgotada, match="limite de uso do OmniRoute atingido"):
+        OmniRouteOcr(ClienteOmni(_erro_http(429)), "m").texto_da_pagina(b"")
+
+
+def test_403_so_esta_pagina_vai_ao_tesseract():
+    from seinfra.ocr import OmniRouteOcr
+    cliente = ClienteOmni(_erro_http(403), _FimOmni("lida pelo omni"))
+    o = OcrComReserva(OmniRouteOcr(cliente, "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1" and o.ultimo_motor == "tesseract"
+    assert o.texto_da_pagina(b"") == "lida pelo omni" and o.ultimo_motor == "omniroute"
+    assert len(cliente.chamadas) == 2
+
+
+@pytest.mark.parametrize("motivo", ["length", "content_filter"])
+def test_leitura_cortada_vai_ao_tesseract(motivo):
+    from seinfra.ocr import OmniRouteOcr
+    o = OcrComReserva(OmniRouteOcr(ClienteOmni(_FimOmni("metade", motivo)), "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1" and o.ultimo_motor == "tesseract"
+
+
+def test_resposta_so_com_think_vai_ao_tesseract():  # Review Focus 5
+    from seinfra.ocr import OmniRouteOcr
+    o = OcrComReserva(OmniRouteOcr(ClienteOmni(_FimOmni("<think>pensando\nmais</think>\n")), "m"), Motor("tesseract"))
+    texto = o.texto_da_pagina(b"")
+    assert texto == "tesseract-1" and o.ultimo_motor == "tesseract"
+
+
+def test_resposta_nula_vai_ao_tesseract():
+    from seinfra.ocr import OmniRouteOcr
+    o = OcrComReserva(OmniRouteOcr(ClienteOmni(_FimOmni(None)), "m"), Motor("tesseract"))
+    assert o.texto_da_pagina(b"") == "tesseract-1"
+
+
+def test_think_no_comeco_e_removido():
+    from seinfra.ocr import OmniRouteOcr
+    o = OmniRouteOcr(ClienteOmni(_FimOmni("<think>raciocínio</think>\n\nArt. 1º Texto.")), "m")
+    assert o.texto_da_pagina(b"") == "Art. 1º Texto."
+
+
+def test_criar_ocr_omniroute(monkeypatch):
+    from seinfra.config import Settings
+    from seinfra.ocr import OmniRouteOcr
+    monkeypatch.setattr(TesseractOcr, "disponivel", staticmethod(lambda: True))
+    s = Settings()
+    s.ocr = "omniroute"
+    s.omniroute_ocr_model = "visao"
+    o = criar_ocr(s, object(), cliente_omniroute=object())
+    assert isinstance(o, OcrComReserva) and isinstance(o._principal, OmniRouteOcr) and isinstance(o._reserva, TesseractOcr)

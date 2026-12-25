@@ -30,7 +30,7 @@ class ArquivoInvalido(ValueError):
 class Pagina:
     numero: int
     texto: str
-    origem: str  # texto | ocr_gemini | ocr_tesseract | pendente_ocr | vazia
+    origem: str  # texto | ocr_gemini | ocr_claude | ocr_omniroute | ocr_tesseract | pendente_ocr | vazia
 
 
 def _eh_docx(conteudo: bytes) -> bool:

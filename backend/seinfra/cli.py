@@ -76,16 +76,16 @@ def _entradas(corpus: Path, ids: str | None):
 def montar(
     corpus: Path = OpcaoCorpus,
     ids: str | None = OpcaoIds,
-    ocr: bool = typer.Option(False, "--ocr", help="Usar o Gemini para OCR de páginas sem texto"),
+    ocr: bool = typer.Option(False, "--ocr", help="Usar o OCR configurado (SEINFRA_OCR) nas páginas sem texto"),
     leis_repo: Path | None = typer.Option(None, "--leis-repo", help="Clone do repositório ctresb/leis"),
 ):
     """Baixa/copia, converte para Markdown e gera o relatório de cada norma."""
     s = Settings()
     motor_ocr = None
     if ocr:
-        from .ocr import GeminiOcr
+        from .ocr import criar_ocr
 
-        motor_ocr = GeminiOcr(_gemini_client(s), s.ocr_model)
+        motor_ocr = criar_ocr(s, _gemini_client(s) if s.ocr == "gemini" else None)
     falhou = False
     with novo_cliente_http() as http:
         for e in _entradas(corpus, ids):
