@@ -45,3 +45,13 @@ def test_sumario_usa_esforco_analise():
     m = _modelo("[]")
     gerar_sumario(m, "m", PAGINAS)
     assert m.chamadas[0]["esforco"] == "analise"
+
+
+def test_uso_recebe_o_modelo_servido_ou_o_configurado():
+    uso = {}
+    m = ModeloFalso([[TextoParcial("[]"), FimModelo(modelo="servido/1")]])
+    gerar_sumario(m, "configurado", PAGINAS, uso)
+    assert uso["modelo"] == "servido/1"
+    uso = {}
+    gerar_sumario(_modelo("[]"), "configurado", PAGINAS, uso)
+    assert uso["modelo"] == "configurado"

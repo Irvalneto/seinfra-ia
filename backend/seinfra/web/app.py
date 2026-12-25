@@ -225,7 +225,8 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             repo.registrar_auditoria(
                 c, usuario["id"], "pergunta", [x["norma_id"] for x in fim.citacoes if "norma_id" in x],
                 {"conversa_id": conversa_id, "modo": dados.modo, "completa": fim.completa,
-                 "n_citacoes": len(fim.citacoes), "n_avisos": len(fim.avisos)},
+                 "n_citacoes": len(fim.citacoes), "n_avisos": len(fim.avisos),
+                 "provedor": fim.provedor, "modelo": fim.modelo},
             )
 
         return StreamingResponse(fluxo(), media_type="text/event-stream",

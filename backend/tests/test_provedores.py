@@ -8,8 +8,17 @@ from seinfra.config import Settings
 
 VARIAVEIS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SEINFRA_ANTHROPIC_API_KEY", "SEINFRA_PROVEDOR", "SEINFRA_PROVEDOR_RESERVA", "SEINFRA_OCR",
              "SEINFRA_LLM_TIMEOUT_S", "SEINFRA_GEMINI_TIMEOUT_S", "NVIDIA_API_KEY",
-             "SEINFRA_NEMOTRON_BASE_URL", "SEINFRA_NEMOTRON_CHAT_MODEL", "SEINFRA_NEMOTRON_PARECER_MODEL")
-CLIENTES = {"cliente_gemini": object(), "cliente_claude": object(), "cliente_nemotron": object()}
+             "SEINFRA_NEMOTRON_BASE_URL", "SEINFRA_NEMOTRON_CHAT_MODEL", "SEINFRA_NEMOTRON_PARECER_MODEL",
+             "SEINFRA_EMBEDDINGS", "SEINFRA_OMNIROUTE_BASE_URL", "OMNIROUTE_API_KEY", "SEINFRA_OMNIROUTE_CHAT_MODEL",
+             "SEINFRA_OMNIROUTE_PARECER_MODEL", "SEINFRA_OMNIROUTE_OCR_MODEL", "SEINFRA_OMNIROUTE_EMBED_MODEL",
+             "SEINFRA_OMNIROUTE_EMBED_PEDIR_DIMENSAO", "SEINFRA_EMBED_PREFIXO_CONSULTA",
+             "SEINFRA_EMBED_PREFIXO_DOCUMENTO", "SEINFRA_OMNIROUTE_SEGURAR_TEXTO", "SEINFRA_EMBED_DIM")
+CLIENTES = {"cliente_gemini": object(), "cliente_claude": object(), "cliente_nemotron": object(),
+            "cliente_omniroute": object()}
+OMNIROUTE = {"SEINFRA_PROVEDOR": "omniroute", "SEINFRA_OCR": "omniroute", "SEINFRA_EMBEDDINGS": "omniroute",
+             "SEINFRA_OMNIROUTE_BASE_URL": "http://omniroute:20128/v1", "OMNIROUTE_API_KEY": "k",
+             "SEINFRA_OMNIROUTE_CHAT_MODEL": "combo-consulta", "SEINFRA_OMNIROUTE_PARECER_MODEL": "combo-parecer",
+             "SEINFRA_OMNIROUTE_OCR_MODEL": "combo-ocr", "SEINFRA_OMNIROUTE_EMBED_MODEL": "combo-embed"}
 
 
 @pytest.fixture
@@ -160,3 +169,98 @@ def test_reserva_nemotron_explicita_sem_chave_recusa(config):
 def test_endereco_do_nemotron_configuravel(config):
     assert config().nemotron_base_url == "https://integrate.api.nvidia.com/v1"
     assert config(SEINFRA_NEMOTRON_BASE_URL="https://openrouter.ai/api/v1").nemotron_base_url == "https://openrouter.ai/api/v1"
+
+
+def test_omniroute_principal_sem_controle_de_raciocinio(config):
+    p, r = criar_provedores(config(**OMNIROUTE, GEMINI_API_KEY="g"), **CLIENTES)
+    assert p.nome == "omniroute" and p.rotulo == "OmniRoute" and p.llm._raciocinio is None
+    assert p.modelo_consulta == "combo-consulta" and p.modelo_parecer == "combo-parecer"
+    assert isinstance(p.llm, OpenAICompativelLLM) and r.nome == "gemini"
+
+
+def test_tudo_no_omniroute_sobe_sem_chave_do_gemini(config):
+    s = config(**OMNIROUTE)
+    validar_chaves(s)
+    assert criar_provedores(s, **CLIENTES)[1] is None
+
+
+def test_omniroute_com_chave_do_gemini_tem_o_gemini_de_reserva(config):
+    assert criar_provedores(config(**OMNIROUTE, GEMINI_API_KEY="g"), **CLIENTES)[1].nome == "gemini"
+
+
+def test_segurar_texto_vai_ao_llm(config):
+    s = config(**OMNIROUTE, SEINFRA_OMNIROUTE_SEGURAR_TEXTO="true")
+    assert criar_provedores(s, **CLIENTES)[0].llm._segurar_texto is True
+
+
+@pytest.mark.parametrize("faltando, mensagem", [
+    ("SEINFRA_OMNIROUTE_BASE_URL", "SEINFRA_PROVEDOR=omniroute exige SEINFRA_OMNIROUTE_BASE_URL."),
+    ("OMNIROUTE_API_KEY", "SEINFRA_PROVEDOR=omniroute exige OMNIROUTE_API_KEY."),
+    ("SEINFRA_OMNIROUTE_CHAT_MODEL", "SEINFRA_PROVEDOR=omniroute exige SEINFRA_OMNIROUTE_CHAT_MODEL."),
+    ("SEINFRA_OMNIROUTE_PARECER_MODEL", "SEINFRA_PROVEDOR=omniroute exige SEINFRA_OMNIROUTE_PARECER_MODEL."),
+])
+def test_omniroute_sem_configuracao_recusa(config, faltando, mensagem):
+    env = {k: v for k, v in OMNIROUTE.items() if k != faltando}
+    with pytest.raises(ConfiguracaoInvalida) as e:
+        validar_chaves(config(**env))
+    assert str(e.value) == mensagem
+
+
+def test_embeddings_omniroute_exigem_o_modelo(config):
+    env = {k: v for k, v in OMNIROUTE.items() if k != "SEINFRA_OMNIROUTE_EMBED_MODEL"}
+    with pytest.raises(ConfiguracaoInvalida) as e:
+        validar_chaves(config(**env))
+    assert str(e.value) == "SEINFRA_EMBEDDINGS=omniroute exige SEINFRA_OMNIROUTE_EMBED_MODEL."
+
+
+def test_ocr_omniroute_exige_o_modelo(config):
+    env = {k: v for k, v in OMNIROUTE.items() if k != "SEINFRA_OMNIROUTE_OCR_MODEL"}
+    with pytest.raises(ConfiguracaoInvalida) as e:
+        validar_chaves(config(**env))
+    assert str(e.value) == "SEINFRA_OCR=omniroute exige SEINFRA_OMNIROUTE_OCR_MODEL."
+
+
+def test_embeddings_omniroute_sem_chave_ou_url_recusa(config):
+    env = {"SEINFRA_PROVEDOR": "claude", "ANTHROPIC_API_KEY": "a", "SEINFRA_EMBEDDINGS": "omniroute",
+           "SEINFRA_OCR": "tesseract", "SEINFRA_OMNIROUTE_EMBED_MODEL": "m", "SEINFRA_OMNIROUTE_BASE_URL": "http://o/v1"}
+    with pytest.raises(ConfiguracaoInvalida, match="SEINFRA_EMBEDDINGS=omniroute exige OMNIROUTE_API_KEY."):
+        validar_chaves(config(**env))
+
+
+def test_url_sem_v1_recusa(config):
+    s = config(**{**OMNIROUTE, "SEINFRA_OMNIROUTE_BASE_URL": "http://omniroute:20128"})
+    with pytest.raises(ConfiguracaoInvalida) as e:
+        validar_chaves(s)
+    assert str(e.value) == "SEINFRA_OMNIROUTE_BASE_URL deve terminar em /v1 (ex.: http://omniroute:20128/v1)."
+
+
+def test_url_com_barra_final_e_aceita(config):
+    s = config(**{**OMNIROUTE, "SEINFRA_OMNIROUTE_BASE_URL": "http://omniroute:20128/v1/"})
+    assert s.omniroute_base_url == "http://omniroute:20128/v1"
+    validar_chaves(s)
+
+
+def test_url_so_e_conferida_quando_o_omniroute_e_usado(config):
+    validar_chaves(config(GEMINI_API_KEY="g", SEINFRA_OMNIROUTE_BASE_URL="http://x"))
+
+
+def test_gemini_so_exigido_por_quem_usa(config):
+    env = {**OMNIROUTE, "SEINFRA_PROVEDOR": "claude", "ANTHROPIC_API_KEY": "a", "SEINFRA_OCR": "tesseract"}
+    validar_chaves(config(**env))
+    with pytest.raises(ConfiguracaoInvalida, match="SEINFRA_OCR=gemini exige GEMINI_API_KEY."):
+        validar_chaves(config(**{**env, "SEINFRA_OCR": "gemini"}))
+
+
+def test_embed_dim_aceita_qualquer_positivo_e_recusa_zero(config):
+    assert config().embed_dim == 768
+    assert config(SEINFRA_EMBED_DIM="1536").embed_dim == 1536
+    for ruim in ("0", "-3"):
+        with pytest.raises(ValueError):
+            config(SEINFRA_EMBED_DIM=ruim)
+
+
+def test_padroes_novos(config):
+    s = config()
+    assert s.embeddings == "gemini" and s.embed_prefixo_consulta == "" and s.embed_prefixo_documento == ""
+    assert s.omniroute_embed_pedir_dimensao is False and s.omniroute_segurar_texto is False
+    assert s.omniroute_chat_model is None and s.omniroute_base_url is None

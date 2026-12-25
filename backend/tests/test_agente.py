@@ -347,3 +347,23 @@ def test_aviso_de_modelo_da_tentativa_descartada_nao_fica(agente):
 def test_resposta_vazia_nao_culpa_o_gemini(agente):  # revisão final I5
     ev = list(agente(ModeloFalso([[FimModelo()]])).responder("x", []))
     assert ev[-2].tipo == "erro" and "Gemini" not in ev[-2].mensagem
+
+
+def test_fim_registra_provedor_e_modelo_servido(agente):
+    fim = list(agente(ModeloFalso([[TextoParcial("ok"), FimModelo(modelo="x/y")]])).responder("x", []))[-1]
+    assert fim.provedor == "gemini" and fim.modelo == "x/y"
+
+
+def test_fim_sem_modelo_servido_usa_o_configurado(agente):
+    a = agente(ModeloFalso([_texto("ok")]))
+    fim = list(a.responder("x", []))[-1]
+    assert fim.provedor == "gemini" and fim.modelo == a.provedor.modelo_consulta
+
+
+def test_fim_da_reserva_registra_a_reserva(agente):
+    from seinfra.agente.provedores import Provedor
+
+    a = agente(ModeloFalso([[ErroModelo("sobrecarga", True, sobrecarga=True)]]))
+    a.reserva = Provedor("claude", ModeloFalso([[TextoParcial("ok"), FimModelo(modelo="r/1")]]), "c1", "c2")
+    fim = list(a.responder("x", []))[-1]
+    assert fim.provedor == "claude" and fim.modelo == "r/1"
