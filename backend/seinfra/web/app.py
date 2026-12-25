@@ -107,6 +107,10 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
 
     with connect(settings.database_url) as c:
         aplicar_schema(c)
+        if fabrica_agente is None:  # montagem real: o modelo de embeddings indexado tem de ser o configurado
+            from ..busca.identidade import conferir_identidade, identidade_embeddings
+
+            conferir_identidade(c, identidade_embeddings(settings))  # IdentidadeDiferente impede a subida
 
     def fabrica() -> Callable:
         if estado["fabrica"] is None:

@@ -197,7 +197,12 @@ def buscar(
         logger.warning("embedding da consulta indisponível (%s); busca só textual", e.__class__.__name__)
         vetoriais = []
     else:
-        vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
+        try:
+            with conn.transaction():
+                vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
+        except psycopg.errors.DataException as e:  # dimensão do banco mudou (aplicação antiga após a troca)
+            logger.warning("vetores do banco incompatíveis com a consulta (%s); busca só textual", e.__class__.__name__)
+            vetoriais = []
 
     # 4. Fusão por ranking recíproco.
     pontos: dict[int, float] = {}

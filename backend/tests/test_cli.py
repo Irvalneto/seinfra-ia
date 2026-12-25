@@ -91,3 +91,13 @@ def test_cli_indexar_para_na_cota_diaria_e_pendentes_conta_o_que_falta(tmp_path,
     assert runner.invoke(app, ["indexar", "--corpus", str(tmp_path)]).exit_code == 0
     assert "Textos sem embedding: 0" in runner.invoke(app, ["pendentes", "--corpus", str(tmp_path)]).output
     assert list((tmp_path / "_embeddings" / "gemini-embedding-001").rglob("*.f16"))
+
+
+def test_cli_buscar_com_outro_modelo_recusa_sem_traceback(db_mini, monkeypatch):
+    monkeypatch.setenv("SEINFRA_FAKE_EMBEDDER", "1")
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("SEINFRA_EMBED_DIM", "1024")
+    r = runner.invoke(app, ["buscar", "art. 125 da Lei 14.133"])
+    assert r.exit_code == 1
+    assert "Rode `seinfra-corpus reindexar`" in r.output and "fake (768)" in r.output
+    assert r.exception is None or isinstance(r.exception, SystemExit)

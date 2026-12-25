@@ -38,6 +38,7 @@ def test_cli_avaliar_agente_grava_relatorio(db_mini, tmp_path, monkeypatch):
 
     (tmp_path / "perguntas-gabarito.yaml").write_text(yaml.safe_dump(PERGUNTAS, allow_unicode=True), encoding="utf-8")
     monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("SEINFRA_FAKE_EMBEDDER", "1")
     monkeypatch.setattr(cli, "_criar_agente", lambda s, conn: _agente(conn, ROTEIRO))
     r = CliRunner().invoke(cli.app, ["avaliar-agente", "--corpus", str(tmp_path), "--espera-s", "0"])
     assert r.exit_code == 0, r.output

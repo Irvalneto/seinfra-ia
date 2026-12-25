@@ -49,3 +49,83 @@ def test_criar_embedder_omniroute():
 def test_criar_embedder_gemini():
     e = criar_embedder(cfg(), cliente_gemini=object())
     assert isinstance(e, GeminiEmbedder) and e.dim == 768 and e.modelo == "gemini-embedding-001"
+
+
+# --- identidade no banco (Postgres de teste) ---
+import pytest  # noqa: E402
+
+from seinfra.busca.embeddings import FakeEmbedder  # noqa: E402
+from seinfra.busca.identidade import (  # noqa: E402
+    IdentidadeDiferente,
+    IdentidadeEmbeddings,
+    ajustar_dimensao,
+    conferir_identidade,
+    dimensao_das_colunas,
+    identidade_gravada,
+    recriar_indice,
+)
+
+
+def ident(modelo="jina", dim=1024):
+    return IdentidadeEmbeddings(modelo, dim, f"omniroute:{modelo}:{dim}:x", f"{modelo}-{dim}")
+
+
+def _tem_hnsw(conn):
+    return conn.execute("select count(*) n from pg_indexes where indexname='dispositivos_emb'").fetchone()["n"] == 1
+
+
+def test_banco_novo_adota_a_configuracao(db):
+    conferir_identidade(db, ident(dim=1024))
+    assert dimensao_das_colunas(db) == 1024 and identidade_gravada(db).dim == 1024
+
+
+def test_banco_antigo_com_vetores_e_tratado_como_gemini_768(db_mini):
+    db_mini.execute("TRUNCATE identidade_busca")
+    db_mini.commit()
+    with pytest.raises(IdentidadeDiferente, match=r"gemini-embedding-001 \(768\).*Rode `seinfra-corpus reindexar`"):
+        conferir_identidade(db_mini, ident(modelo="jina", dim=1024))
+    assert identidade_gravada(db_mini).modelo == "gemini-embedding-001"
+
+
+def test_mesma_identidade_passa(db):
+    conferir_identidade(db, ident())
+    conferir_identidade(db, ident())
+    assert dimensao_das_colunas(db) == 1024
+
+
+def test_outra_identidade_recusa(db):
+    conferir_identidade(db, ident())
+    with pytest.raises(IdentidadeDiferente, match=r"jina \(1024\).*bge \(1024\)"):
+        conferir_identidade(db, ident(modelo="bge"))
+
+
+def test_ate_2000_com_indice_hnsw(db):
+    conferir_identidade(db, ident(dim=2000))
+    assert _tem_hnsw(db)
+
+
+def test_acima_de_2000_sem_indice_e_a_busca_funciona(db, tmp_path):
+    from seinfra.busca.hibrida import buscar
+    from seinfra.busca.indexador import indexar_norma
+    from tests.conftest import escrever_md
+
+    conferir_identidade(db, ident(dim=2048))
+    assert not _tem_hnsw(db)
+    e = FakeEmbedder(2048)
+    indexar_norma(db, e, escrever_md(tmp_path, "Art. 1º Primeiro artigo sobre medição de obra."))
+    assert buscar(db, e, "medição de obra")[0].artigo == "1"
+
+
+def test_aplicar_schema_com_coluna_de_2048_nao_falha(db):
+    from seinfra.db.conn import aplicar_schema
+
+    conferir_identidade(db, ident(dim=2048))
+    aplicar_schema(db)
+    aplicar_schema(db)
+    assert dimensao_das_colunas(db) == 2048 and not _tem_hnsw(db)
+
+
+def test_recriar_indice_volta_hnsw(db):
+    ajustar_dimensao(db, 1024)
+    recriar_indice(db, 1024)
+    assert _tem_hnsw(db)

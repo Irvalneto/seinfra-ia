@@ -7,6 +7,8 @@ import os
 import re
 from dataclasses import dataclass
 
+import psycopg
+
 from ..config import Settings
 
 
@@ -53,3 +55,77 @@ def criar_embedder(settings: Settings, cliente_gemini=None, cliente_omniroute=No
     from .embeddings import GeminiEmbedder
 
     return GeminiEmbedder(cliente_gemini or criar_cliente_gemini(settings), settings.embed_model, settings.embed_dim)
+
+
+LIMITE_HNSW = 2000
+
+
+class IdentidadeDiferente(RuntimeError):
+    pass
+
+
+def identidade_gravada(conn: psycopg.Connection) -> IdentidadeEmbeddings | None:
+    r = conn.execute("SELECT chave, modelo, dim FROM identidade_busca").fetchone()
+    if r is None:
+        return None
+    # a pasta do cache não é guardada no banco; só a chave e o modelo importam na comparação
+    return IdentidadeEmbeddings(r["modelo"], r["dim"], r["chave"], "")
+
+
+def gravar_identidade(conn: psycopg.Connection, ident: IdentidadeEmbeddings) -> None:
+    conn.execute(
+        """INSERT INTO identidade_busca (id, chave, modelo, dim) VALUES (true, %s, %s, %s)
+           ON CONFLICT (id) DO UPDATE SET chave = EXCLUDED.chave, modelo = EXCLUDED.modelo,
+                                          dim = EXCLUDED.dim, gravado_em = now()""",
+        (ident.chave, ident.modelo, ident.dim))
+
+
+def dimensao_das_colunas(conn: psycopg.Connection) -> int:
+    return conn.execute(
+        "SELECT atttypmod AS d FROM pg_attribute WHERE attrelid = 'dispositivos'::regclass AND attname = 'embedding'"
+    ).fetchone()["d"]
+
+
+def recriar_indice(conn: psycopg.Connection, dim: int) -> None:
+    conn.execute("DROP INDEX IF EXISTS dispositivos_emb")
+    if dim <= LIMITE_HNSW:
+        conn.execute("CREATE INDEX dispositivos_emb ON dispositivos USING hnsw (embedding vector_cosine_ops)")
+
+
+def ajustar_dimensao(conn: psycopg.Connection, dim: int) -> None:
+    """Muda a dimensão das colunas de vetor; só vale com as colunas sem vetor (o ALTER falha se houver)."""
+    if not isinstance(dim, int) or dim <= 0:
+        raise ValueError("dimensão inválida")
+    conn.execute("DROP INDEX IF EXISTS dispositivos_emb")
+    for tabela in ("dispositivos", "paginas_documento"):
+        conn.execute(f"ALTER TABLE {tabela} ALTER COLUMN embedding TYPE vector({dim}) USING embedding::vector({dim})")
+
+
+def _ha_vetores(conn: psycopg.Connection) -> bool:
+    return bool(conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM dispositivos WHERE embedding IS NOT NULL)
+                OR EXISTS (SELECT 1 FROM paginas_documento WHERE embedding IS NOT NULL) AS h""").fetchone()["h"])
+
+
+def _mensagem(gravada: IdentidadeEmbeddings, pedida: IdentidadeEmbeddings) -> str:
+    return (f"Os embeddings indexados são de {gravada.modelo} ({gravada.dim}); a configuração pede "
+            f"{pedida.modelo} ({pedida.dim}). Rode `seinfra-corpus reindexar`.")
+
+
+def conferir_identidade(conn: psycopg.Connection, ident: IdentidadeEmbeddings) -> None:
+    """Idempotente. Banco novo adota a configuração; banco antigo com vetores vale como Gemini 768."""
+    gravada = identidade_gravada(conn)
+    if gravada is None:
+        if _ha_vetores(conn):
+            gravada = IDENTIDADE_LEGADA
+            gravar_identidade(conn, gravada)
+        else:
+            if dimensao_das_colunas(conn) != ident.dim:
+                ajustar_dimensao(conn, ident.dim)
+            recriar_indice(conn, ident.dim)
+            gravar_identidade(conn, ident)
+            conn.commit()
+            return
+    conn.commit()
+    if gravada.chave != ident.chave:
+        raise IdentidadeDiferente(_mensagem(gravada, ident))

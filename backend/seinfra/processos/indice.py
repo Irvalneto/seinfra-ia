@@ -39,15 +39,24 @@ def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pa
         except Exception as e:  # noqa: BLE001 — cota do Gemini etc.: a busca textual continua funcionando
             logger.warning("embeddings das páginas indisponíveis (%s)", e.__class__.__name__)
             ok = False
-    with conn.cursor() as cur:
-        cur.executemany(
-            """INSERT INTO paginas_documento (documento_id, numero, texto, origem, embedding)
+    sql = """INSERT INTO paginas_documento (documento_id, numero, texto, origem, embedding)
                VALUES (%s, %s, %s, %s, %s)
                ON CONFLICT (documento_id, numero) DO UPDATE
-               SET texto = EXCLUDED.texto, origem = EXCLUDED.origem, embedding = EXCLUDED.embedding""",
-            [(documento_id, p.numero, p.texto, p.origem,
-              np.array(vetores[p.numero], dtype=np.float32) if p.numero in vetores else None) for p in paginas],
-        )
+               SET texto = EXCLUDED.texto, origem = EXCLUDED.origem, embedding = EXCLUDED.embedding"""
+
+    def _linhas(com_vetor: bool):
+        return [(documento_id, p.numero, p.texto, p.origem,
+                 np.array(vetores[p.numero], dtype=np.float32) if com_vetor and p.numero in vetores else None)
+                for p in paginas]
+
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany(sql, _linhas(True))
+    except psycopg.errors.DataException as e:  # dimensão do banco mudou: grava o texto sem vetor
+        logger.warning("vetores das páginas incompatíveis com o banco (%s); gravadas sem embedding", e.__class__.__name__)
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany(sql, _linhas(False))
+        ok = False
     conn.commit()
     return ok
 
@@ -84,11 +93,12 @@ def buscar_no_processo(conn: psycopg.Connection, embedder: Embedder, documento_i
     ).fetchall()
     try:
         vetor = np.array(embedder.embed_consulta(consulta), dtype=np.float32)
-        vetoriais = conn.execute(
-            f"""SELECT documento_id, numero, texto, origem FROM paginas_documento
-                WHERE documento_id = %s AND embedding IS NOT NULL ORDER BY embedding <=> %s LIMIT {TOP_CANDIDATOS}""",
-            (documento_id, vetor),
-        ).fetchall()
+        with conn.transaction():
+            vetoriais = conn.execute(
+                f"""SELECT documento_id, numero, texto, origem FROM paginas_documento
+                    WHERE documento_id = %s AND embedding IS NOT NULL ORDER BY embedding <=> %s LIMIT {TOP_CANDIDATOS}""",
+                (documento_id, vetor),
+            ).fetchall()
     except Exception as e:  # noqa: BLE001
         logger.warning("embedding da consulta indisponível (%s); busca no processo só textual", e.__class__.__name__)
         vetoriais = []

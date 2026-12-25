@@ -57,8 +57,16 @@ def _embedder_com_cache(s: Settings, corpus: Path):
 
 
 def _conexao(s: Settings):
+    from .busca.identidade import IdentidadeDiferente, conferir_identidade, identidade_embeddings
+
     conn = connect(s.database_url)
     aplicar_schema(conn)
+    try:
+        conferir_identidade(conn, identidade_embeddings(s))
+    except IdentidadeDiferente as erro:
+        conn.close()
+        typer.echo(str(erro))
+        raise typer.Exit(1)
     return conn
 
 

@@ -61,6 +61,13 @@ def avaliar_agente_cmd(
     perguntas = yaml.safe_load((corpus / "perguntas-gabarito.yaml").read_text(encoding="utf-8")) or []
     conn = connect(s.database_url)
     aplicar_schema(conn)
+    from .busca.identidade import IdentidadeDiferente, conferir_identidade, identidade_embeddings
+
+    try:
+        conferir_identidade(conn, identidade_embeddings(s))
+    except IdentidadeDiferente as erro:
+        typer.echo(str(erro))
+        raise typer.Exit(1)
     rel = avaliar_agente(_criar_agente(s, conn), perguntas[:limite] if limite else perguntas, espera_s)
     destino = corpus / "_relatorios" / "avaliacao-agente.md"
     destino.parent.mkdir(parents=True, exist_ok=True)

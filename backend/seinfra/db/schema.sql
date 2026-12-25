@@ -41,7 +41,12 @@ CREATE TABLE IF NOT EXISTS dispositivos (
 );
 
 CREATE INDEX IF NOT EXISTS dispositivos_tsv ON dispositivos USING gin(tsv);
-CREATE INDEX IF NOT EXISTS dispositivos_emb ON dispositivos USING hnsw (embedding vector_cosine_ops);
+DO $$
+BEGIN
+  IF (SELECT atttypmod FROM pg_attribute WHERE attrelid = 'dispositivos'::regclass AND attname = 'embedding') <= 2000 THEN
+    CREATE INDEX IF NOT EXISTS dispositivos_emb ON dispositivos USING hnsw (embedding vector_cosine_ops);
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS dispositivos_norma_art ON dispositivos(norma_id, artigo);
 
 -- Migração: bancos criados antes de f_normalizar têm tsv com f_unaccent; recria a coluna.
@@ -114,3 +119,12 @@ BEGIN
       CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'ocr_omniroute', 'pendente_ocr', 'vazia'));
   END IF;
 END $$;
+
+-- Identidade dos embeddings indexados (uma linha só): vetores de modelos diferentes nunca se misturam.
+CREATE TABLE IF NOT EXISTS identidade_busca (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  chave text NOT NULL,
+  modelo text NOT NULL,
+  dim int NOT NULL,
+  gravado_em timestamptz NOT NULL DEFAULT now()
+);

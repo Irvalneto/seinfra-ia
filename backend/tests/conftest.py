@@ -12,6 +12,14 @@ def db():
 
     conn = connect(url)
     aplicar_schema(conn)
+    from seinfra.busca.identidade import ajustar_dimensao, dimensao_das_colunas, recriar_indice
+
+    conn.execute("TRUNCATE identidade_busca")
+    conn.execute("UPDATE dispositivos SET embedding = NULL")
+    conn.execute("UPDATE paginas_documento SET embedding = NULL")
+    if dimensao_das_colunas(conn) != 768:
+        ajustar_dimensao(conn, 768)
+    recriar_indice(conn, 768)
     conn.execute(
         "TRUNCATE normas, dispositivos, usuarios, sessoes, tentativas_login, conversas, mensagens, "
         "auditoria, documentos_gerados, documentos_enviados, paginas_documento RESTART IDENTITY CASCADE"
@@ -48,6 +56,8 @@ def db_mini(db, tmp_path):
     from seinfra.busca.embeddings import FakeEmbedder
     from seinfra.busca.indexador import indexar_norma
 
+    from seinfra.busca.identidade import IdentidadeEmbeddings, gravar_identidade
+
     e = FakeEmbedder()
     indexar_norma(db, e, escrever_md(
         tmp_path,
@@ -67,6 +77,8 @@ def db_mini(db, tmp_path):
         id_="lei-8666-1993", titulo="Lei nº 8.666, de 21 de junho de 1993", numero="8666", ano=1993,
         situacao="revogada",
         nota_vigencia="Revogada pela Lei 14.133/2021; aplica-se apenas a contratos firmados sob sua vigência."))
+    gravar_identidade(db, IdentidadeEmbeddings("fake", 768, "fake:768", "fake-768"))  # identidade da CLI de teste
+    db.commit()
     return db
 
 

@@ -222,3 +222,11 @@ def test_app_nao_sobe_sem_a_chave_do_provedor(settings_teste, monkeypatch):
     settings_teste.gemini_api_key = "via-proxy"
     with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
         criar_app(settings_teste)
+
+
+def test_app_nao_sobe_com_outro_modelo(db_mini, settings_teste):
+    from seinfra.busca.identidade import IdentidadeDiferente
+    settings_teste.embed_dim = 1024
+    settings_teste.gemini_api_key = "via-proxy"
+    with pytest.raises(IdentidadeDiferente, match="Rode `seinfra-corpus reindexar`"):
+        criar_app(settings_teste)
