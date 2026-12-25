@@ -128,3 +128,13 @@ CREATE TABLE IF NOT EXISTS identidade_busca (
   dim int NOT NULL,
   gravado_em timestamptz NOT NULL DEFAULT now()
 );
+
+-- Reindexação para outro modelo em andamento (uma linha só): os vetores novos ficam em embedding_novo
+-- (colunas-sombra criadas por seinfra-corpus reindexar) até a troca.
+CREATE TABLE IF NOT EXISTS reindexacao (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  chave text NOT NULL,
+  modelo text NOT NULL,
+  dim int NOT NULL,
+  iniciado_em timestamptz NOT NULL DEFAULT now()
+);

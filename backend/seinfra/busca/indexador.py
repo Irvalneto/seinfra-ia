@@ -14,6 +14,11 @@ class NormaVaziaError(Exception):
     pass
 
 
+def texto_embedding_dispositivo(titulo: str, rotulo: str, hierarquia: list[str], texto: str) -> str:
+    """Texto enviado ao modelo de embeddings para um dispositivo (o mesmo no indexar e no reindexar)."""
+    return f"{titulo} — {rotulo}\n{' > '.join(hierarquia)}\n{texto}"
+
+
 def preparar_norma(md_path: Path):
     """Lê a norma, divide por dispositivo, aplica notas de vigência e monta o texto de cada embedding."""
     norma, corpo = ler_norma_md(md_path)
@@ -31,7 +36,7 @@ def preparar_norma(md_path: Path):
         if d.artigo in norma.notas_dispositivos:
             d.texto = f"{d.texto}\n\n[Nota de vigência: {norma.notas_dispositivos[d.artigo]}]"
 
-    textos = [f"{norma.titulo} — {d.rotulo}\n{' > '.join(d.hierarquia)}\n{d.texto}" for d in dispositivos]
+    textos = [texto_embedding_dispositivo(norma.titulo, d.rotulo, d.hierarquia, d.texto) for d in dispositivos]
     return norma, dispositivos, textos
 
 

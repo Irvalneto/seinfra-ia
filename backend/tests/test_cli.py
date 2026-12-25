@@ -101,3 +101,63 @@ def test_cli_buscar_com_outro_modelo_recusa_sem_traceback(db_mini, monkeypatch):
     assert r.exit_code == 1
     assert "Rode `seinfra-corpus reindexar`" in r.output and "fake (768)" in r.output
     assert r.exception is None or isinstance(r.exception, SystemExit)
+
+
+def _env_reindexar(monkeypatch, dim="1024"):
+    monkeypatch.setenv("SEINFRA_FAKE_EMBEDDER", "1")
+    monkeypatch.setenv("SEINFRA_DATABASE_URL", os.environ["SEINFRA_TEST_DATABASE_URL"])
+    monkeypatch.setenv("SEINFRA_EMBED_DIM", dim)
+
+
+def test_cli_reindexar_troca_e_depois_nada_a_fazer(db_mini, monkeypatch, tmp_path):
+    from seinfra.busca.identidade import dimensao_das_colunas
+
+    _env_reindexar(monkeypatch)
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 0, r.output
+    assert "Troca feita: a busca agora usa fake (1024). Reinicie a aplicação com a configuração nova." in r.output
+    assert dimensao_das_colunas(db_mini) == 1024
+    assert list((tmp_path / "_embeddings" / "fake-1024").rglob("*.f16"))  # o acervo passa pelo cache
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 0 and "Os embeddings já são de fake (1024); nada a fazer." in r.output
+    r = runner.invoke(app, ["buscar", "art. 125 da Lei 14.133"])
+    assert r.exit_code == 0 and "Art. 125" in r.output
+
+
+def test_cli_reindexar_para_na_cota_e_cancelar_volta_tudo(db_mini, monkeypatch, tmp_path):
+    from seinfra import cli
+    from seinfra.busca.embeddings import CotaDiariaEsgotada, FakeEmbedder
+    from seinfra.busca.reindexacao import em_andamento
+
+    _env_reindexar(monkeypatch)
+
+    class SemCota(FakeEmbedder):
+        def embed_documentos(self, textos):
+            raise CotaDiariaEsgotada("acabou")
+
+    monkeypatch.setattr(cli, "_embedder_base", lambda s: SemCota(1024))
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 2, r.output
+    assert ("Cota de embeddings esgotada: 5 textos ainda sem o embedding novo. O que já foi calculado está salvo; "
+            "rode seinfra-corpus reindexar de novo para continuar.") in r.output
+    assert em_andamento(db_mini) is not None
+    db_mini.rollback()
+
+    r = runner.invoke(app, ["reindexar", "--cancelar"])
+    assert r.exit_code == 0 and "Reindexação cancelada; nada mudou na busca." in r.output
+    assert em_andamento(db_mini) is None
+    db_mini.rollback()
+    monkeypatch.setenv("SEINFRA_EMBED_DIM", "768")
+    r = runner.invoke(app, ["buscar", "art. 125 da Lei 14.133"])
+    assert r.exit_code == 0 and "Art. 125" in r.output
+
+
+def test_cli_reindexar_recusa_outra_em_andamento(db_mini, monkeypatch, tmp_path):
+    from seinfra.busca.identidade import IdentidadeEmbeddings
+    from seinfra.busca.reindexacao import iniciar_ou_retomar
+
+    iniciar_ou_retomar(db_mini, IdentidadeEmbeddings("jina", 512, "omniroute:jina:512:x", "jina-512"))
+    _env_reindexar(monkeypatch)
+    r = runner.invoke(app, ["reindexar", "--corpus", str(tmp_path)])
+    assert r.exit_code == 1
+    assert "Há uma reindexação para jina (512) em andamento; cancele com seinfra-corpus reindexar --cancelar." in r.output

@@ -27,6 +27,11 @@ class TrechoProcesso:
     score: float = 0.0
 
 
+def texto_embedding_pagina(numero: int, texto: str) -> str:
+    """Texto enviado ao modelo de embeddings para uma página (o mesmo no envio e no reindexar)."""
+    return f"pág. {numero}\n{texto}"
+
+
 def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pagina], embedder: Embedder | None) -> bool:
     """Grava (ou substitui) as páginas; devolve False se os embeddings não puderam ser calculados."""
     com_texto = [p for p in paginas if p.origem not in ("pendente_ocr", "vazia") and p.texto.strip()]
@@ -34,7 +39,7 @@ def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pa
     ok = True
     if embedder is not None and com_texto:
         try:
-            vs = embedder.embed_documentos([f"pág. {p.numero}\n{p.texto}" for p in com_texto])
+            vs = embedder.embed_documentos([texto_embedding_pagina(p.numero, p.texto) for p in com_texto])
             vetores = {p.numero: v for p, v in zip(com_texto, vs)}
         except Exception as e:  # noqa: BLE001 — cota do Gemini etc.: a busca textual continua funcionando
             logger.warning("embeddings das páginas indisponíveis (%s)", e.__class__.__name__)

@@ -1,4 +1,4 @@
-"""CLI do acervo: seinfra-corpus montar | indexar | buscar | avaliar."""
+"""CLI do acervo: seinfra-corpus montar | indexar | buscar | avaliar | reindexar."""
 
 import os
 from datetime import date
@@ -149,6 +149,51 @@ def pendentes(corpus: Path = OpcaoCorpus, ids: str | None = OpcaoIds):
     """Quantos textos do acervo ainda não têm embedding no cache (0 = acervo completo)."""
     emb = _embedder_com_cache(Settings(), corpus)
     typer.echo(f"Textos sem embedding: {_contar_pendentes(emb, corpus, _entradas(corpus, ids))}")
+
+
+@app.command()
+def reindexar(
+    cancelar: bool = typer.Option(False, "--cancelar", help="Desiste da reindexação em andamento; nada muda na busca"),
+    corpus: Path = OpcaoCorpus,
+):
+    """Recalcula os embeddings com o modelo configurado, com a aplicação no ar, e troca tudo de uma vez."""
+    from .busca import reindexacao as r
+    from .busca.embeddings import CacheEmbedder, CotaDiariaEsgotada
+    from .busca.identidade import identidade_embeddings, identidade_gravada
+
+    s = Settings()
+    ident = identidade_embeddings(s)
+    conn = connect(s.database_url)  # sem conferir_identidade: é este comando que muda a identidade
+    try:
+        aplicar_schema(conn)
+        if cancelar:
+            r.cancelar(conn)
+            typer.echo("Reindexação cancelada; nada mudou na busca.")
+            raise typer.Exit(0)
+        gravada = identidade_gravada(conn)
+        if r.em_andamento(conn) is None and gravada is not None and gravada.chave == ident.chave:
+            typer.echo(f"Os embeddings já são de {ident.modelo} ({ident.dim}); nada a fazer.")
+            raise typer.Exit(0)
+        base = _embedder_base(s)
+        acervo = CacheEmbedder(base, corpus / "_embeddings" / ident.pasta_cache)  # páginas de processos: sem cache
+        try:
+            r.iniciar_ou_retomar(conn, ident)
+            typer.echo(f"Reindexando para {ident.modelo} ({ident.dim}): {r.pendentes(conn)} textos sem o embedding novo.")
+            r.calcular(conn, acervo, base)
+            r.trocar(conn, ident, acervo, base)
+        except CotaDiariaEsgotada:
+            conn.rollback()
+            typer.echo(f"Cota de embeddings esgotada: {r.pendentes(conn)} textos ainda sem o embedding novo. "
+                       "O que já foi calculado está salvo; rode seinfra-corpus reindexar de novo para continuar.")
+            raise typer.Exit(2)
+        except (r.ReindexacaoDeOutroModelo, r.TabelasOcupadas) as erro:
+            conn.rollback()
+            typer.echo(str(erro))
+            raise typer.Exit(1)
+        typer.echo(f"Troca feita: a busca agora usa {ident.modelo} ({ident.dim}). "
+                   "Reinicie a aplicação com a configuração nova.")
+    finally:
+        conn.close()
 
 
 @app.command()

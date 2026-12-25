@@ -13,8 +13,10 @@ def db():
     conn = connect(url)
     aplicar_schema(conn)
     from seinfra.busca.identidade import ajustar_dimensao, dimensao_das_colunas, recriar_indice
+    from seinfra.busca.reindexacao import cancelar
 
-    conn.execute("TRUNCATE identidade_busca")
+    cancelar(conn)  # colunas-sombra, gatilho e linha de uma reindexação deixada por outro teste
+    conn.execute("TRUNCATE identidade_busca, reindexacao")
     conn.execute("UPDATE dispositivos SET embedding = NULL")
     conn.execute("UPDATE paginas_documento SET embedding = NULL")
     if dimensao_das_colunas(conn) != 768:
