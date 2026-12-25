@@ -53,26 +53,26 @@ def _fabrica_padrao(settings: Settings) -> Callable:
     from ..agente.harness import HARNESS_PADRAO, carregar_harness
     from ..agente.llm import criar_cliente_gemini
     from ..agente.provedores import criar_provedores
-    from ..busca.embeddings import GeminiEmbedder
+    from ..busca.identidade import criar_embedder
 
-    cliente = criar_cliente_gemini(settings)  # os embeddings ficam no Gemini com qualquer provedor da conversa
+    cliente = criar_cliente_gemini(settings)
     principal, reserva = criar_provedores(settings, cliente_gemini=cliente)
     harness = carregar_harness(HARNESS_PADRAO)
-    embedder = GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
+    embedder = criar_embedder(settings, cliente_gemini=cliente)
     return lambda conn: Agente(principal, harness, conn, embedder, settings, reserva=reserva)
 
 
 def _processador_padrao(settings: Settings):
     from ..agente.llm import criar_cliente_gemini
     from ..agente.provedores import criar_provedores
-    from ..busca.embeddings import GeminiEmbedder
+    from ..busca.identidade import criar_embedder
     from ..ocr import criar_ocr
     from ..processos.processador import Processador
 
     cliente = criar_cliente_gemini(settings)
     principal, _ = criar_provedores(settings, cliente_gemini=cliente)  # o sumário das peças usa o provedor da conversa
     return Processador(lambda: connect(settings.database_url), settings, lambda: criar_ocr(settings, cliente),
-                       GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
+                       criar_embedder(settings, cliente_gemini=cliente),
                        principal.llm, principal.modelo_consulta)
 
 

@@ -34,13 +34,14 @@ def _gemini_client(s: Settings):
 
 
 def _embedder_base(s: Settings):
-    from .busca.embeddings import FakeEmbedder, GeminiEmbedder
+    from .busca.embeddings import FakeEmbedder
+    from .busca.identidade import criar_embedder
 
     if os.environ.get("SEINFRA_FAKE_EMBEDDER") == "1":
-        return FakeEmbedder()
-    g = GeminiEmbedder(_gemini_client(s), s.embed_model, s.embed_dim)
-    g.modelo = s.embed_model
-    return g
+        return FakeEmbedder(s.embed_dim)
+    if s.embeddings == "gemini":
+        return criar_embedder(s, cliente_gemini=_gemini_client(s))  # exige GEMINI_API_KEY
+    return criar_embedder(s)
 
 
 def _embedder(s: Settings):
@@ -50,9 +51,9 @@ def _embedder(s: Settings):
 def _embedder_com_cache(s: Settings, corpus: Path):
     """Embedder com cache em disco (corpus/_embeddings/<modelo>), para indexar em várias rodadas."""
     from .busca.embeddings import CacheEmbedder
+    from .busca.identidade import identidade_embeddings
 
-    base = _embedder_base(s)
-    return CacheEmbedder(base, corpus / "_embeddings" / getattr(base, "modelo", "fake"))
+    return CacheEmbedder(_embedder_base(s), corpus / "_embeddings" / identidade_embeddings(s).pasta_cache)
 
 
 def _conexao(s: Settings):
@@ -118,7 +119,7 @@ def indexar(corpus: Path = OpcaoCorpus, ids: str | None = OpcaoIds):
             typer.echo(f"{e.id:28} {n} dispositivos")
         except CotaDiariaEsgotada:
             conn.rollback()
-            typer.echo(f"{e.id:28} Cota diária do Gemini esgotada: o que já foi calculado está salvo; rode de novo amanhã.")
+            typer.echo(f"{e.id:28} Cota de embeddings esgotada: o que já foi calculado está salvo; rode de novo mais tarde.")
             typer.echo(f"Textos sem embedding: {_contar_pendentes(emb, corpus, entradas)}")
             raise typer.Exit(2)
         except Exception as erro:  # noqa: BLE001

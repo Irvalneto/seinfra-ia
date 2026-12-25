@@ -80,7 +80,7 @@ def test_cli_indexar_para_na_cota_diaria_e_pendentes_conta_o_que_falta(tmp_path,
 
     monkeypatch.setattr(cli, "_embedder_base", lambda s: SemCota())
     r = runner.invoke(app, ["indexar", "--corpus", str(tmp_path)])
-    assert r.exit_code == 2 and "Cota diária" in r.output
+    assert r.exit_code == 2 and "Cota de embeddings esgotada" in r.output
     r = runner.invoke(app, ["pendentes", "--corpus", str(tmp_path)])
     assert r.exit_code == 0 and "Textos sem embedding: 2" in r.output
 

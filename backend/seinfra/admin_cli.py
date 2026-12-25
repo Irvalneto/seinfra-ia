@@ -40,11 +40,11 @@ def _criar_agente(s: Settings, conn):
     from .agente.harness import HARNESS_PADRAO, carregar_harness
     from .agente.llm import criar_cliente_gemini
     from .agente.provedores import criar_provedores
-    from .busca.embeddings import GeminiEmbedder
+    from .busca.identidade import criar_embedder
 
     cliente = criar_cliente_gemini(s)
     principal, reserva = criar_provedores(s, cliente_gemini=cliente)
-    return Agente(principal, carregar_harness(HARNESS_PADRAO), conn, GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s,
+    return Agente(principal, carregar_harness(HARNESS_PADRAO), conn, criar_embedder(s, cliente_gemini=cliente), s,
                   reserva=reserva)
 
 

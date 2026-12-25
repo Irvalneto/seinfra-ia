@@ -27,7 +27,7 @@ def _normalizar(v: list[float]) -> list[float]:
 
 
 class CotaDiariaEsgotada(Exception):
-    """A cota diária da API acabou: não adianta esperar minutos, só no dia seguinte."""
+    """A cota de embeddings acabou (diária no Gemini; limite ou crédito no OmniRoute): esperar minutos não adianta."""
 
 
 _RETRY_DELAY = re.compile(r"retryDelay'?\"?:\s*'?\"?(\d+(?:\.\d+)?)s")
@@ -51,6 +51,7 @@ class GeminiEmbedder:
         dormir=time.sleep,
     ):
         self._client, self._modelo, self.dim = client, modelo, dim
+        self.modelo = modelo
         self._tentativas, self._espera_s, self._max_chars, self._dormir = tentativas, espera_s, max_chars, dormir
 
     def _chamar(self, textos: list[str], task_type: str) -> list[list[float]]:
@@ -96,6 +97,64 @@ class GeminiEmbedder:
         return self._chamar([texto], "RETRIEVAL_QUERY")[0]
 
 
+class DimensaoInesperada(ValueError):
+    def __init__(self, modelo: str, n: int, dim: int):
+        super().__init__(f"O modelo de embeddings {modelo} devolveu {n} dimensões; SEINFRA_EMBED_DIM={dim}.")
+
+
+class OmniRouteEmbedder:
+    """Embeddings por /v1/embeddings (formato OpenAI), em lotes. A dimensão é conferida; só com
+    pedir_dimensao o app envia `dimensions`. 429 e 5xx/tempo esgotado repetem com espera crescente."""
+
+    def __init__(self, client, modelo: str, dim: int, prefixo_consulta: str = "", prefixo_documento: str = "",
+                 pedir_dimensao: bool = False, lote: int = 64, tentativas: int = 6, dormir=time.sleep):
+        self._client, self.modelo, self.dim = client, modelo, dim
+        self._prefixo_consulta, self._prefixo_documento = prefixo_consulta, prefixo_documento
+        self._pedir_dimensao, self._lote, self._tentativas, self._dormir = pedir_dimensao, lote, tentativas, dormir
+
+    def _chamar(self, textos: list[str]) -> list[list[float]]:
+        import openai
+
+        args = {"model": self.modelo, "input": textos, "encoding_format": "float"}
+        if self._pedir_dimensao:
+            args["dimensions"] = self.dim
+        for n in range(self._tentativas):
+            try:
+                resp = self._client.embeddings.create(**args)
+                break
+            except openai.APIStatusError as e:
+                if e.status_code == 402:
+                    raise CotaDiariaEsgotada("Crédito de embeddings esgotado.") from e
+                if e.status_code != 429 and e.status_code < 500:
+                    raise
+                if n == self._tentativas - 1:
+                    if e.status_code == 429:
+                        raise CotaDiariaEsgotada("Limite de embeddings atingido.") from e
+                    raise
+            except (openai.APITimeoutError, openai.APIConnectionError):
+                if n == self._tentativas - 1:
+                    raise
+            self._dormir(min(60.0, 2.0 * 2**n))
+        itens = sorted(resp.data, key=lambda d: d.index)
+        if len(itens) != len(textos):
+            raise RuntimeError(f"O modelo de embeddings {self.modelo} devolveu {len(itens)} vetores para {len(textos)} textos.")
+        vetores = []
+        for d in itens:
+            if len(d.embedding) != self.dim:
+                raise DimensaoInesperada(self.modelo, len(d.embedding), self.dim)
+            vetores.append(_normalizar(list(d.embedding)))
+        return vetores
+
+    def embed_documentos(self, textos: list[str]) -> list[list[float]]:
+        vetores: list[list[float]] = []
+        for i in range(0, len(textos), self._lote):
+            vetores.extend(self._chamar([self._prefixo_documento + t for t in textos[i : i + self._lote]]))
+        return vetores
+
+    def embed_consulta(self, texto: str) -> list[float]:
+        return self._chamar([self._prefixo_consulta + texto])[0]
+
+
 def _palavras(texto: str) -> list[str]:
     sem_acento = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
     return [p for p in re.findall(r"[a-z0-9]+", sem_acento) if p not in STOPWORDS]
@@ -104,7 +163,8 @@ def _palavras(texto: str) -> list[str]:
 class FakeEmbedder:
     """Bag-of-words com hash: textos com palavras em comum ficam próximos. Só para testes."""
 
-    dim = DIMENSAO_EMBEDDING
+    def __init__(self, dim: int = DIMENSAO_EMBEDDING):
+        self.dim = dim
 
     def _vetor(self, texto: str) -> list[float]:
         v = [0.0] * self.dim
