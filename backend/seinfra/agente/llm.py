@@ -41,7 +41,7 @@ class PedidoFerramenta:
 
 @dataclass
 class FimModelo:
-    pass
+    modelo: str | None = None  # modelo que de fato respondeu, quando o servidor informa (roteadores)
 
 
 @dataclass

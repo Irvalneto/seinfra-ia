@@ -24,6 +24,8 @@ ERRO_STATUS = "Erro ao consultar o {rotulo} (código {status}). Tente de novo ma
 ERRO_INESPERADO = "Erro inesperado ao consultar o {rotulo}. Tente de novo."
 ERRO_FERRAMENTA_INVALIDA = "O {rotulo} gerou uma chamada de ferramenta inválida. Tente de novo."
 ERRO_FILTRO = "O {rotulo} recusou esta pergunta. Reformule e tente de novo."
+ERRO_CREDITO = "O crédito do {rotulo} acabou. Tente de novo mais tarde."
+AVISO_RACIOCINIO = "Parte do raciocínio do {rotulo} pode ter aparecido na resposta."
 AVISO_TRUNCADA = "A resposta do {rotulo} foi truncada por tamanho; peça a continuação se precisar."
 
 MAX_TOKENS = 16384
@@ -51,6 +53,8 @@ def _traduzir_erro(e: Exception, rotulo: str) -> ErroModelo:
     if isinstance(e, _SemFim):
         return ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=rotulo), True, sobrecarga=True)
     if isinstance(e, openai.APIStatusError):
+        if e.status_code == 402:  # crédito esgotado: a reserva pode atender; repetir não adianta
+            return ErroModelo(ERRO_CREDITO.format(rotulo=rotulo), True, sobrecarga=True)
         if e.status_code == 429:  # limite/cota: o outro provedor (com cota própria) pode atender
             return ErroModelo(ERRO_COTA.format(rotulo=rotulo), True, sobrecarga=True)
         if e.status_code >= 500:
@@ -60,6 +64,8 @@ def _traduzir_erro(e: Exception, rotulo: str) -> ErroModelo:
         return ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=rotulo), True, sobrecarga=True)
     if isinstance(e, openai.APIError):  # erro dentro do stream (HTTP 200): o código, se houver, vem no corpo
         codigo = e.body.get("code") if isinstance(e.body, dict) else None
+        if codigo in (402, "402"):
+            return ErroModelo(ERRO_CREDITO.format(rotulo=rotulo), True, sobrecarga=True)
         if codigo in (429, "429"):
             return ErroModelo(ERRO_COTA.format(rotulo=rotulo), True, sobrecarga=True)
         return ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=rotulo), True, sobrecarga=True)
@@ -121,51 +127,78 @@ def _args_validos(texto: str, declaracao: dict | None) -> dict | None:
 
 
 class _FiltroThink:
-    """Descarta um bloco <think>…</think> no início do texto (modelos que põem o raciocínio no content)."""
+    """Descarta o raciocínio que alguns modelos põem no content: um bloco <think>…</think> no início do texto e,
+    sem abertura, o que vier antes de um </think>. Sem `segurar`, o texto sem abertura segue ao usuário e só o
+    </think> avulso é removido (`removeu_fecho` avisa); com `segurar`, o texto fica retido até o </think>
+    (tudo antes dele é descartado) ou até o fim do stream (aí sai inteiro)."""
 
-    def __init__(self):
-        self._buffer, self._estado = "", "inicio"  # inicio | dentro | fora
+    def __init__(self, segurar: bool = False):
+        self._segurar = segurar
+        self._buffer, self._estado = "", "inicio"  # inicio | dentro | retido | fora
+        self.removeu_fecho = False
 
     def passar(self, pedaco: str) -> str:
-        if self._estado == "fora":
+        if self._estado == "fora" and not self._buffer and _FECHA not in pedaco and not _cauda_de_fecho(pedaco):
             return pedaco
         self._buffer += pedaco
         if self._estado == "inicio":
             inicio = self._buffer.lstrip()
             if len(inicio) < len(_ABRE) and _ABRE.startswith(inicio):
                 return ""  # ainda não dá para decidir
-            if not inicio.startswith(_ABRE):
-                self._estado, saida, self._buffer = "fora", self._buffer, ""
-                return saida
-            self._estado = "dentro"
-        fim = self._buffer.find(_FECHA)
-        if fim < 0:
-            return ""
-        self._estado, saida, self._buffer = "fora", self._buffer[fim + len(_FECHA):].lstrip(), ""
+            self._estado = "dentro" if inicio.startswith(_ABRE) else ("retido" if self._segurar else "fora")
+        if self._estado in ("dentro", "retido"):
+            fim = self._buffer.find(_FECHA)
+            if fim < 0:
+                return ""
+            self._buffer = self._buffer[fim + len(_FECHA):].lstrip()
+            self._estado = "fora"
+        saida = ""
+        while True:  # estado "fora": remove </think> avulsos e segura só a cauda que pode virar um
+            i = self._buffer.find(_FECHA)
+            if i < 0:
+                break
+            if not self._segurar:
+                self.removeu_fecho = True
+            saida += self._buffer[:i]
+            self._buffer = self._buffer[i + len(_FECHA):]
+        n = _cauda_de_fecho(self._buffer)
+        saida += self._buffer[:len(self._buffer) - n]
+        self._buffer = self._buffer[len(self._buffer) - n:]
         return saida
 
     def resto(self) -> str:
-        """Texto retido que nunca virou <think> (ex.: a resposta inteira era "<t")."""
-        saida = self._buffer if self._estado == "inicio" else ""
+        """Texto retido que nunca virou <think> (ex.: a resposta inteira era "<t", ou texto retido sem </think>)."""
+        saida = self._buffer if self._estado in ("inicio", "retido", "fora") else ""
         self._buffer = ""
         return saida
 
 
+def _cauda_de_fecho(texto: str) -> int:
+    """Tamanho do maior sufixo de `texto` que é prefixo próprio de </think> (pode estar chegando)."""
+    for n in range(min(len(_FECHA) - 1, len(texto)), 0, -1):
+        if _FECHA.startswith(texto[-n:]):
+            return n
+    return 0
+
+
 class OpenAICompativelLLM:
-    def __init__(self, client, rotulo: str, raciocinio: dict[str, bool], dormir=None):
+    def __init__(self, client, rotulo: str, raciocinio: dict[str, bool] | None, dormir=None,
+                 segurar_texto: bool = False):
         import time
 
         self._client = client
         self._rotulo = rotulo
         self._raciocinio = raciocinio
         self._dormir = dormir or time.sleep
+        self._segurar_texto = segurar_texto
 
     def gerar(self, sistema: str, turnos: list[Turno], ferramentas: list[dict], modelo: str,
               esforco: Esforco | None = None) -> Iterator[EventoModelo]:
         pedido = {
             "model": modelo, "messages": _mensagens(sistema, turnos), "stream": True, "max_tokens": MAX_TOKENS,
-            "extra_body": {"chat_template_kwargs": {"enable_thinking": self._raciocinio[esforco or "consulta"]}},
         }
+        if self._raciocinio is not None:  # sem o dicionário, o servidor não recebe controle de raciocínio
+            pedido["extra_body"] = {"chat_template_kwargs": {"enable_thinking": self._raciocinio[esforco or "consulta"]}}
         if ferramentas:
             pedido["tools"] = [_ferramenta(d) for d in ferramentas]
         else:
@@ -175,24 +208,31 @@ class OpenAICompativelLLM:
                 pedido["tools"] = [_ferramenta({"name": n, "description": n}) for n in usadas]
                 pedido["tool_choice"] = "none"
         declaracoes = {d["name"]: d for d in ferramentas}
-        estado = {"emitiu": False}
+        estado = {"emitiu": False, "modelo": None}
         for tentativa in range(len(ESPERAS_REPETICAO) + 1):
             try:
                 yield from self._uma_chamada(pedido, declaracoes, estado)
                 break
             except Exception as e:
                 erro = _traduzir_erro(e, self._rotulo)
-                cota = erro.mensagem_usuario == ERRO_COTA.format(rotulo=self._rotulo)
-                # só repete se nada foi mostrado; cota (429) não melhora em segundos
-                if erro.temporario and not estado["emitiu"] and not cota and tentativa < len(ESPERAS_REPETICAO):
+                sem_repetir = erro.mensagem_usuario in (ERRO_COTA.format(rotulo=self._rotulo),
+                                                        ERRO_CREDITO.format(rotulo=self._rotulo))
+                # só repete se nada foi mostrado; cota (429) e crédito (402) não melhoram em segundos
+                if erro.temporario and not estado["emitiu"] and not sem_repetir and tentativa < len(ESPERAS_REPETICAO):
                     self._dormir(ESPERAS_REPETICAO[tentativa])
                     continue
                 raise erro from e
-        yield FimModelo()
+        yield FimModelo(modelo=estado["modelo"])
 
     def _uma_chamada(self, pedido: dict, declaracoes: dict, estado: dict) -> Iterator[EventoModelo]:
-        filtro, texto, chamadas, motivo = _FiltroThink(), "", {}, None
+        filtro, texto, motivo = _FiltroThink(self._segurar_texto), "", None
+        chamadas: list[dict] = []  # na ordem de chegada
+        por_indice: dict[int, dict] = {}
+        avisou = False
         for chunk in self._client.chat.completions.create(**pedido):
+            modelo_servido = getattr(chunk, "model", None)
+            if modelo_servido:
+                estado["modelo"] = modelo_servido
             for escolha in getattr(chunk, "choices", None) or []:
                 delta = escolha.delta
                 if delta is not None:
@@ -201,13 +241,11 @@ class OpenAICompativelLLM:
                         estado["emitiu"] = True
                         texto += visivel
                         yield TextoParcial(visivel)
+                    if filtro.removeu_fecho and not avisou:
+                        avisou = True
+                        yield AvisoModelo(AVISO_RACIOCINIO.format(rotulo=self._rotulo))
                     for tc in getattr(delta, "tool_calls", None) or []:
-                        c = chamadas.setdefault(tc.index, {"id": None, "nome": "", "args": ""})
-                        c["id"] = tc.id or c["id"]
-                        fn = getattr(tc, "function", None)
-                        if fn is not None:
-                            c["nome"] += fn.name or ""
-                            c["args"] += fn.arguments or ""
+                        _acumular_chamada(chamadas, por_indice, tc)
                 motivo = escolha.finish_reason or motivo
         if motivo is None:  # o texto retido pelo filtro não foi mostrado: ainda dá para repetir ou ir à reserva
             raise _SemFim()
@@ -226,13 +264,14 @@ class OpenAICompativelLLM:
             yield RodadaBruta(bruto)
             return
         pedidos = []
-        for i in sorted(chamadas):
-            c = chamadas[i]
+        for i, c in enumerate(chamadas):
             args = _args_validos(c["args"], declaracoes.get(c["nome"]))
             if args is None or not c["nome"]:
                 raise ErroModelo(ERRO_FERRAMENTA_INVALIDA.format(rotulo=self._rotulo), True)
             id_ = c["id"] or f"chamada_{i + 1}"
-            pedidos.append((PedidoFerramenta(ChamadaFerramenta(c["nome"], args, id_)), _chamada(id_, c["nome"], c["args"])))
+            # argumentos reenviados normalizados ("" vira "{}"): alguns servidores rejeitam vazio no histórico
+            pedidos.append((PedidoFerramenta(ChamadaFerramenta(c["nome"], args, id_)),
+                            _chamada(id_, c["nome"], json.dumps(args, ensure_ascii=False))))
         if not texto and not pedidos:  # só raciocínio: nada para mostrar
             raise ErroModelo(ERRO_SEM_RESPOSTA.format(rotulo=self._rotulo), True, sobrecarga=True)
         if pedidos:
@@ -240,3 +279,28 @@ class OpenAICompativelLLM:
         for p, _ in pedidos:
             yield p
         yield RodadaBruta(bruto)
+
+
+def _acumular_chamada(chamadas: list[dict], por_indice: dict[int, dict], tc) -> None:
+    """Junta os pedaços de uma chamada de ferramenta. Com `index`, é por ele; sem, uma chamada nova começa
+    quando chega um id diferente do da última (servidores que não mandam index)."""
+    indice = getattr(tc, "index", None)
+    if indice is not None:
+        c = por_indice.get(indice)
+        if c is None:
+            c = por_indice[indice] = {"id": None, "nome": "", "args": ""}
+            chamadas.append(c)
+    elif not chamadas or (tc.id and chamadas[-1]["id"] and tc.id != chamadas[-1]["id"]):
+        c = {"id": None, "nome": "", "args": ""}
+        chamadas.append(c)
+    else:
+        c = chamadas[-1]
+    c["id"] = tc.id or c["id"]
+    fn = getattr(tc, "function", None)
+    if fn is not None:
+        nome = fn.name or ""
+        if not c["nome"] or nome.startswith(c["nome"]):  # vazio recebe; igual mantém; cumulativo substitui
+            c["nome"] = nome or c["nome"]
+        elif nome != c["nome"]:
+            c["nome"] += nome  # pedaço de um nome partido
+        c["args"] += fn.arguments or ""

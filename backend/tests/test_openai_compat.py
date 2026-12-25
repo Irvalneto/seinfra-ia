@@ -19,8 +19,10 @@ from seinfra.agente.llm import (
     Turno,
 )
 from seinfra.agente.openai_compat import (
+    AVISO_RACIOCINIO,
     AVISO_TRUNCADA,
     ERRO_COTA,
+    ERRO_CREDITO,
     ERRO_FERRAMENTA_INVALIDA,
     ERRO_FILTRO,
     ERRO_SEM_RESPOSTA,
@@ -36,9 +38,9 @@ RACIOCINIO = {"consulta": False, "analise": True, "parecer": True}
 LER = next(d for d in DECLARACOES if d["name"] == "ler_dispositivo")  # required: norma_id, artigo
 
 
-def _chunk(content=None, reasoning=None, tool_calls=None, fim=None):
-    return NS(choices=[NS(delta=NS(content=content, reasoning_content=reasoning, tool_calls=tool_calls),
-                          finish_reason=fim)])
+def _chunk(content=None, reasoning=None, tool_calls=None, fim=None, model=None):
+    return NS(model=model, choices=[NS(delta=NS(content=content, reasoning_content=reasoning, tool_calls=tool_calls),
+                                       finish_reason=fim)])
 
 
 def _tc(index, id_=None, nome=None, args=None):
@@ -77,10 +79,11 @@ def erro_api(cls, status, corpo="corpo-secreto req_123"):
     return cls(corpo, response=resp, body={"detail": corpo})
 
 
-def _llm(roteiro, dormidas=None):
+def _llm(roteiro, dormidas=None, raciocinio=RACIOCINIO, segurar_texto=False):
     cli = ClienteOpenAIFalso(roteiro)
-    return OpenAICompativelLLM(cli, ROTULO, RACIOCINIO,
-                               dormir=(dormidas.append if dormidas is not None else lambda s: None)), cli
+    return OpenAICompativelLLM(cli, ROTULO, raciocinio,
+                               dormir=(dormidas.append if dormidas is not None else lambda s: None),
+                               segurar_texto=segurar_texto), cli
 
 
 def _gerar(llm, turnos=None, ferramentas=(), esforco=None):
@@ -330,3 +333,145 @@ def test_erro_no_meio_do_stream_outro_vira_sobrecarga(corpo):
     with pytest.raises(ErroModelo) as e:
         _gerar(llm)
     assert e.value.mensagem_usuario == ERRO_SEM_RESPOSTA.format(rotulo=ROTULO) and e.value.sobrecarga
+
+
+# --- servidores variados (OmniRoute) ---
+
+def _pedidos(eventos):
+    return [e for e in eventos if isinstance(e, PedidoFerramenta)]
+
+
+def _avisos(eventos):
+    return [e for e in eventos if isinstance(e, AvisoModelo)]
+
+
+def _bruto(eventos):
+    [b] = [e.conteudo for e in eventos if isinstance(e, RodadaBruta)]
+    return b
+
+
+def test_sem_controle_de_raciocinio_nao_manda_extra_body():
+    llm, cli = _llm([[_chunk("ok", fim="stop")]], raciocinio=None)
+    _gerar(llm, esforco="parecer")
+    assert "extra_body" not in cli.pedidos[0]
+
+
+def test_nome_da_ferramenta_repetido_em_cada_pedaco_nao_e_concatenado():
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(0, "c1", "buscar_normas", '{"consulta"')]),
+                    _chunk(tool_calls=[_tc(0, None, "buscar_normas", ': "x"')]),
+                    _chunk(tool_calls=[_tc(0, None, "buscar_normas", "}")], fim="tool_calls")]])
+    [p] = _pedidos(_gerar(llm, ferramentas=DECLARACOES))
+    assert p.chamada.nome == "buscar_normas" and p.chamada.args == {"consulta": "x"}
+
+
+def test_nome_da_ferramenta_partido_e_juntado():
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(0, "c1", "buscar_", "")]),
+                    _chunk(tool_calls=[_tc(0, None, "normas", '{"consulta": "x"}')], fim="tool_calls")]])
+    [p] = _pedidos(_gerar(llm, ferramentas=DECLARACOES))
+    assert p.chamada.nome == "buscar_normas"
+
+
+def test_nome_cumulativo_substitui():
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(0, "c1", "buscar_", "")]),
+                    _chunk(tool_calls=[_tc(0, None, "buscar_normas", '{"consulta": "x"}')], fim="tool_calls")]])
+    [p] = _pedidos(_gerar(llm, ferramentas=DECLARACOES))
+    assert p.chamada.nome == "buscar_normas"
+
+
+def test_argumentos_vazios_sao_reenviados_como_objeto_vazio():
+    sem_obrigatorios = {"name": "listar", "description": "d", "parameters": {"type": "object", "properties": {}}}
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(0, "c1", "listar", "")], fim="tool_calls")]])
+    ev = _gerar(llm, ferramentas=[sem_obrigatorios])
+    assert _bruto(ev)["tool_calls"][0]["function"]["arguments"] == "{}"
+    assert _pedidos(ev)[0].chamada.args == {}
+
+
+def test_argumentos_reenviados_normalizados():
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(0, "c1", "buscar_normas", '{ "consulta" :"ação" }')], fim="tool_calls")]])
+    ev = _gerar(llm, ferramentas=DECLARACOES)
+    assert _bruto(ev)["tool_calls"][0]["function"]["arguments"] == json.dumps({"consulta": "ação"}, ensure_ascii=False)
+
+
+def test_chamadas_sem_index_nao_se_fundem():
+    llm, _ = _llm([[_chunk(tool_calls=[_tc(None, "a", "buscar_normas", '{"consulta"')]),
+                    _chunk(tool_calls=[_tc(None, None, None, ': "x"}')]),
+                    _chunk(tool_calls=[_tc(None, "b", "buscar_normas", '{"consulta": "y"}')], fim="tool_calls")]])
+    pedidos = _pedidos(_gerar(llm, ferramentas=DECLARACOES))
+    assert [p.chamada.id for p in pedidos] == ["a", "b"]
+    assert pedidos[0].chamada.args == {"consulta": "x"} and pedidos[1].chamada.args == {"consulta": "y"}
+
+
+def test_fecho_de_think_sem_abertura_e_removido_e_avisa():
+    llm, _ = _llm([[_chunk("pensando..."), _chunk(" mais</th"), _chunk("ink>Resposta", fim="stop")]])
+    ev = _gerar(llm)
+    texto = _textos(ev)
+    assert "</think>" not in texto and "</th" not in texto and texto.endswith("Resposta")
+    assert [a.texto for a in _avisos(ev)] == [AVISO_RACIOCINIO.format(rotulo=ROTULO)]
+    assert "</think>" not in json.dumps(_bruto(ev))
+
+
+def test_aviso_de_raciocinio_sai_uma_vez_por_rodada():
+    llm, _ = _llm([[_chunk("a</think>b"), _chunk("c</think>d", fim="stop")]])
+    assert len(_avisos(_gerar(llm))) == 1
+
+
+def test_texto_sem_fecho_nao_avisa():
+    llm, _ = _llm([[_chunk("Resposta normal <b>"), _chunk(" fim", fim="stop")]])
+    ev = _gerar(llm)
+    assert _textos(ev) == "Resposta normal <b> fim" and not _avisos(ev)
+
+
+def test_segurar_texto_descarta_o_raciocinio_sem_abertura():
+    llm, _ = _llm([[_chunk("pensando "), _chunk("muito</think>"), _chunk("Resposta", fim="stop")]], segurar_texto=True)
+    ev = _gerar(llm)
+    assert _textos(ev) == "Resposta" and not _avisos(ev)
+    assert _bruto(ev)["content"] == "Resposta"
+
+
+def test_segurar_texto_sem_fecho_solta_tudo_no_fim():
+    llm, _ = _llm([[_chunk("Só a "), _chunk("resposta."), _chunk(fim="stop")]], segurar_texto=True)
+    ev = _gerar(llm)
+    assert _textos(ev) == "Só a resposta." and _bruto(ev)["content"] == "Só a resposta."
+
+
+def test_segurar_texto_retem_ate_o_fim_em_um_unico_pedaco():
+    llm, _ = _llm([[_chunk("Só a "), _chunk("resposta."), _chunk(fim="stop")]], segurar_texto=True)
+    assert [e for e in _gerar(llm) if isinstance(e, TextoParcial)] == [TextoParcial("Só a resposta.")]
+
+
+def test_402_vai_a_reserva_sem_repetir():
+    llm, cli = _llm([erro_api(openai.APIStatusError, 402)])
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    erro = e.value
+    assert erro.sobrecarga and erro.temporario and len(cli.pedidos) == 1
+    assert erro.mensagem_usuario == "O crédito do Nemotron acabou. Tente de novo mais tarde."
+    assert erro.mensagem_usuario == ERRO_CREDITO.format(rotulo=ROTULO)
+    assert "corpo-secreto" not in erro.mensagem_usuario and "req_123" not in erro.mensagem_usuario
+
+
+def test_402_no_corpo_do_stream_vira_credito():
+    resp_req = httpx.Request("POST", "https://x/v1/chat/completions")
+    erro_stream = openai.APIError("pagamento", resp_req, body={"code": 402, "message": "sem saldo"})
+    llm, cli = _llm([[_chunk("par"), erro_stream]])
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert e.value.mensagem_usuario == ERRO_CREDITO.format(rotulo=ROTULO) and e.value.sobrecarga
+    assert len(cli.pedidos) == 1
+
+
+def test_403_e_erro_visivel_sem_reserva():
+    llm, cli = _llm([erro_api(openai.PermissionDeniedError, 403)])
+    with pytest.raises(ErroModelo) as e:
+        _gerar(llm)
+    assert not e.value.sobrecarga and "403" in e.value.mensagem_usuario and len(cli.pedidos) == 1
+
+
+def test_fim_traz_o_modelo_que_respondeu():
+    llm, _ = _llm([[_chunk("Olá", model="groq/llama-x"), _chunk(fim="stop", model="groq/llama-x")]])
+    assert _gerar(llm)[-1] == FimModelo(modelo="groq/llama-x")
+
+
+def test_fim_sem_modelo_no_stream_fica_vazio():
+    llm, _ = _llm([[_chunk("Olá", fim="stop")]])
+    assert _gerar(llm)[-1] == FimModelo(modelo=None)
