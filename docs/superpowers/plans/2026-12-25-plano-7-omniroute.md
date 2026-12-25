@@ -381,4 +381,6 @@ def test_texto_do_dispositivo_igual_ao_do_indexador(md_exemplo): ...      # text
 
 ## Resultados
 
-(preencher na Task 7)
+Suíte (Step 4): `uv run pytest -q` → 534 passed, 5 skipped (linha de base antes do Plano 7: 428 passed, 2 skipped; os 3 novos pulados são os testes ao vivo). `ruff` nos arquivos novos: limpo; o restante de `seinfra` e `tests` mantém os avisos antigos.
+
+Verificação ao vivo (Step 3, itens 3.1 a 3.4): **pendente**. O ambiente em nuvem onde o plano foi executado não alcança um OmniRoute (`SEINFRA_OMNIROUTE_BASE_URL` indefinida e nenhum host de OmniRoute liberado na rede). Falta, com um OmniRoute acessível: 3.1 `SEINFRA_TESTE_VIVO=1 uv run pytest tests/test_omniroute_vivo.py -v`; 3.2 `seinfra-corpus reindexar` num banco de avaliação e `seinfra-corpus avaliar` (recall@k) contra o do Gemini; 3.3 pergunta de ponta a ponta sobre o art. 125 da Lei 14.133 (`completa: true` e citação); 3.4 `SEINFRA_PROVEDOR_RESERVA=nenhum seinfra-admin avaliar-agente`, com aprovação prévia do usuário, comparando com 90% de acerto de citação e `com_aviso_nao_verificada == 0`. O teste ao vivo pula sozinho sem as variáveis (3 skipped aqui).
