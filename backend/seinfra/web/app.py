@@ -79,40 +79,41 @@ def _fabrica_padrao(settings: Settings) -> Callable:
     from ..agente.harness import HARNESS_PADRAO, carregar_harness
     from ..agente.llm import criar_cliente_gemini
     from ..agente.provedores import criar_provedores
-    from ..busca.embeddings import GeminiEmbedder
+    from ..busca.identidade import criar_embedder
 
-    cliente = criar_cliente_gemini(settings)  # os embeddings ficam no Gemini com qualquer provedor da conversa
+    cliente = criar_cliente_gemini(settings)
     principal, reserva = criar_provedores(settings, cliente_gemini=cliente)
     harness = carregar_harness(HARNESS_PADRAO)
-    embedder = GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim)
+    embedder = criar_embedder(settings, cliente_gemini=cliente)
     return lambda conn: Agente(principal, harness, conn, embedder, settings, reserva=reserva)
 
 
 def _processador_padrao(settings: Settings):
     from ..agente.llm import criar_cliente_gemini
     from ..agente.provedores import criar_provedores
-    from ..busca.embeddings import GeminiEmbedder
+    from ..busca.identidade import criar_embedder
     from ..ocr import criar_ocr
     from ..processos.processador import Processador
 
     cliente = criar_cliente_gemini(settings)
     principal, _ = criar_provedores(settings, cliente_gemini=cliente)  # o sumário das peças usa o provedor da conversa
     return Processador(lambda: connect(settings.database_url), settings, lambda: criar_ocr(settings, cliente),
-                       GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
+                       criar_embedder(settings, cliente_gemini=cliente),
                        principal.llm, principal.modelo_consulta)
 
 
 def _fila_normas_padrao(settings: Settings):
     from ..admin.normas import FilaNormas
     from ..agente.llm import criar_cliente_gemini
-    from ..busca.embeddings import CacheEmbedder, GeminiEmbedder
+    from ..busca.embeddings import CacheEmbedder
+    from ..busca.identidade import criar_embedder, identidade_embeddings
     from ..config import RAIZ_REPO
     from ..ocr import criar_ocr
 
     cliente = criar_cliente_gemini(settings)
-    # mesmo cache do `seinfra-corpus indexar` (volume embeddings na VM)
-    embedder = CacheEmbedder(GeminiEmbedder(cliente, settings.embed_model, settings.embed_dim),
-                             RAIZ_REPO / "corpus" / "_embeddings" / settings.embed_model)
+    # mesmo cache do `seinfra-corpus indexar` (volume embeddings na VM), com o embedder configurado
+    embedder = CacheEmbedder(criar_embedder(settings, cliente_gemini=cliente),
+                             RAIZ_REPO / "corpus" / "_embeddings" / identidade_embeddings(settings).pasta_cache)
     return FilaNormas(lambda: connect(settings.database_url), settings.uploads_dir,
                       lambda: criar_ocr(settings, cliente), embedder)
 
@@ -161,6 +162,10 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
 
     with connect(settings.database_url) as c:
         aplicar_schema(c)
+        if fabrica_agente is None:  # montagem real: o modelo de embeddings indexado tem de ser o configurado
+            from ..busca.identidade import conferir_identidade, identidade_embeddings
+
+            conferir_identidade(c, identidade_embeddings(settings))  # IdentidadeDiferente impede a subida
 
     def fabrica() -> Callable:
         if estado["fabrica"] is None:
@@ -443,7 +448,8 @@ def criar_app(settings: Settings | None = None, fabrica_agente: Callable | None 
             repo.registrar_auditoria(
                 c, usuario["id"], "pergunta", [x["norma_id"] for x in fim.citacoes if "norma_id" in x],
                 {"conversa_id": conversa_id, "modo": dados.modo, "completa": fim.completa,
-                 "n_citacoes": len(fim.citacoes), "n_avisos": len(fim.avisos)},
+                 "n_citacoes": len(fim.citacoes), "n_avisos": len(fim.avisos),
+                 "provedor": fim.provedor, "modelo": fim.modelo},
             )
 
         return StreamingResponse(fluxo(), media_type="text/event-stream",

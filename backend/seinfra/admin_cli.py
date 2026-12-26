@@ -40,11 +40,11 @@ def _criar_agente(s: Settings, conn):
     from .agente.harness import HARNESS_PADRAO, carregar_harness
     from .agente.llm import criar_cliente_gemini
     from .agente.provedores import criar_provedores
-    from .busca.embeddings import GeminiEmbedder
+    from .busca.identidade import criar_embedder
 
     cliente = criar_cliente_gemini(s)
     principal, reserva = criar_provedores(s, cliente_gemini=cliente)
-    return Agente(principal, carregar_harness(HARNESS_PADRAO), conn, GeminiEmbedder(cliente, s.embed_model, s.embed_dim), s,
+    return Agente(principal, carregar_harness(HARNESS_PADRAO), conn, criar_embedder(s, cliente_gemini=cliente), s,
                   reserva=reserva)
 
 
@@ -56,11 +56,28 @@ def avaliar_agente_cmd(
 ):
     """Roda o agente nas perguntas-gabarito e mede o acerto de citação."""
     from .agente.avaliacao import avaliar_agente, relatorio_md
+    from .agente.provedores import ConfiguracaoInvalida, validar_chaves
 
     s = Settings()
+    try:  # antes de gravar a identidade no banco ou criar qualquer cliente
+        validar_chaves(s)
+    except ConfiguracaoInvalida as erro:
+        typer.echo(str(erro))
+        raise typer.Exit(1)
     perguntas = yaml.safe_load((corpus / "perguntas-gabarito.yaml").read_text(encoding="utf-8")) or []
     conn = connect(s.database_url)
     aplicar_schema(conn)
+    from .busca.identidade import (
+        IdentidadeDiferente,
+        conferir_identidade,
+        identidade_embeddings,
+    )
+
+    try:
+        conferir_identidade(conn, identidade_embeddings(s))
+    except IdentidadeDiferente as erro:
+        typer.echo(str(erro))
+        raise typer.Exit(1)
     rel = avaliar_agente(_criar_agente(s, conn), perguntas[:limite] if limite else perguntas, espera_s)
     destino = corpus / "_relatorios" / "avaliacao-agente.md"
     destino.parent.mkdir(parents=True, exist_ok=True)

@@ -154,6 +154,7 @@ def test_auditoria_sem_texto_da_pergunta(cliente_com, db_mini):
     assert [l["acao"] for l in linhas] == ["login_ok", "pergunta"]
     assert linhas[1]["normas_citadas"] == ["lei-14133-2021"] and linhas[1]["detalhe"]["completa"] is True
     assert PERGUNTA not in json.dumps([dict(l) for l in linhas], default=str)
+    assert linhas[1]["detalhe"]["provedor"] == "gemini" and linhas[1]["detalhe"]["modelo"]
 
 
 def test_apagar_conversa(cliente_com, db_mini):
@@ -220,4 +221,12 @@ def test_app_nao_sobe_sem_a_chave_do_provedor(settings_teste, monkeypatch):
     settings_teste.anthropic_api_key = None
     settings_teste.gemini_api_key = "via-proxy"
     with pytest.raises(ConfiguracaoInvalida, match="ANTHROPIC_API_KEY"):
+        criar_app(settings_teste)
+
+
+def test_app_nao_sobe_com_outro_modelo(db_mini, settings_teste):
+    from seinfra.busca.identidade import IdentidadeDiferente
+    settings_teste.embed_dim = 1024
+    settings_teste.gemini_api_key = "via-proxy"
+    with pytest.raises(IdentidadeDiferente, match="Rode `seinfra-corpus reindexar`"):
         criar_app(settings_teste)

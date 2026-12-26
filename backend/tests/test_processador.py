@@ -168,3 +168,12 @@ def test_reprocessar_pendentes_com_falha_nao_fica_preso_em_processando(db, ambie
     p.reprocessar_pendentes(did)
     d = _doc(db, did)
     assert d["status"] == "parcial" and "reprocessar" in d["erro"]
+
+
+def test_auditoria_registra_o_modelo_do_sumario(db, ambiente):
+    did, p = ambiente(pdf_com_textos([LONGO * 2] * 2), 2,
+                      roteiro=[[TextoParcial("[]"), FimModelo(modelo="servido/1")]])
+    p.processar(did)
+    db.rollback()
+    d = db.execute("select detalhe from auditoria where acao='documento_processado' order by id desc limit 1").fetchone()
+    assert d["detalhe"]["modelo_sumario"] == "servido/1"

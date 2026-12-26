@@ -135,3 +135,16 @@ def test_busca_continua_so_textual_se_o_embedding_da_consulta_falhar(db_mini):
 
     r = buscar(db_mini, SemCota(), "medição de obra no GEO-Obras")
     assert r and r[0].norma_id == "in-22-2021-tcmpa"
+
+
+def test_busca_cai_no_textual_se_a_dimensao_do_banco_mudou(db_mini):
+    db_mini.execute("UPDATE dispositivos SET embedding = NULL")
+    db_mini.execute("DROP INDEX IF EXISTS dispositivos_emb")
+    db_mini.execute("ALTER TABLE dispositivos ALTER COLUMN embedding TYPE vector(1024)")
+    db_mini.commit()
+    # embedding de 768 na consulta contra coluna de 1024 sem vetores nulos não existe; força um vetor de 1024
+    db_mini.execute("UPDATE dispositivos SET embedding = array_fill(0.1::real, ARRAY[1024])::vector")
+    db_mini.commit()
+    r = buscar(db_mini, FakeEmbedder(768), "medição de obra no GEO-Obras")
+    assert r and r[0].norma_id == "in-22-2021-tcmpa"
+    db_mini.execute("SELECT 1")  # a conexão segue utilizável
