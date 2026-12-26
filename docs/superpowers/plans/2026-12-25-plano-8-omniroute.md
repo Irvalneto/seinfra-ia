@@ -1,4 +1,4 @@
-# Plano 7 — OmniRoute como provedor (respostas, OCR e busca): Plano de Implementação
+# Plano 8 — OmniRoute como provedor (respostas, OCR e busca): Plano de Implementação
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
