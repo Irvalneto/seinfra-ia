@@ -24,7 +24,7 @@ def db():
     recriar_indice(conn, 768)
     conn.execute(
         "TRUNCATE normas, dispositivos, usuarios, sessoes, tentativas_login, conversas, mensagens, "
-        "auditoria, documentos_gerados, documentos_enviados, paginas_documento RESTART IDENTITY CASCADE"
+        "auditoria, documentos_gerados, documentos_enviados, paginas_documento, normas_enviadas RESTART IDENTITY CASCADE"
     )
     conn.commit()
     yield conn

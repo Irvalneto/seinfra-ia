@@ -171,7 +171,7 @@ def test_claude_ocr_cortado_por_tamanho_vai_a_reserva():  # revisão final M4 (p
     assert o.texto_da_pagina(b"") == "tesseract-1"
 
 
-# --- OmniRoute (Plano 7) ---
+# --- OmniRoute (Plano 8) ---
 
 class _FimOmni:
     def __init__(self, texto, motivo="stop"):
