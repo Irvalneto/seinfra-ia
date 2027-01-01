@@ -80,3 +80,26 @@ instalar_cron() {
 CRON
   chmod 644 /etc/cron.d/seinfra-indexar
 }
+
+# Endereço público do painel e do /v1 do OmniRoute: omniroute.<domínio do site>, pelo Caddy do site.
+# Uso: escrever_site_omniroute <arquivo .caddy>
+escrever_site_omniroute() {
+  cat >"$1" <<'CADDY'
+# Criado por deploy/omniroute/instalar.sh --publico. Para fechar: instalar.sh --fechar
+omniroute.{$SEINFRA_DOMINIO} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy omniroute:20128 {
+		flush_interval -1
+	}
+}
+CADDY
+  chmod 644 "$1"
+}
+
+# Memória total em kB, lida de um arquivo no formato de /proc/meminfo (o OmniRoute não cabe numa VM de 2 GB).
+memoria_total_kb() {
+  awk '/^MemTotal:/ { print $2 }' "$1"
+}

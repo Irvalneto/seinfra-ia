@@ -6,29 +6,15 @@ O OmniRoute é um gateway no formato OpenAI. Com ele, o SEINFRA pode usar um só
 
 ## Instalação
 
-Suba o OmniRoute como um serviço chamado `omniroute`, na mesma rede Docker do app. Para a imagem, as variáveis e o
-volume do próprio gateway, siga o guia de instalação (self-host) do OmniRoute; aqui só se mostra como o app o alcança.
-
-```yaml
-services:
-  omniroute:
-    # ... conforme o guia de self-host do OmniRoute (imagem, volume, variáveis do gateway)
-    networks: [seinfra]
-    # a porta do gateway é a 20128; não precisa ser publicada fora da rede
-
-  app:
-    # ... serviço existente do SEINFRA
-    networks: [seinfra]
-    environment:
-      SEINFRA_OMNIROUTE_BASE_URL: http://omniroute:20128/v1
-      OMNIROUTE_API_KEY: ${OMNIROUTE_API_KEY}
-
-networks:
-  seinfra: {}
-```
+Na VM de produção, o OmniRoute roda como uma pilha própria (`deploy/omniroute/`, projeto `omniroute`) ligada à rede do
+site: o backend o alcança em `http://omniroute:20128/v1`, e o `atualizar.sh` do site não mexe nele. O passo a passo
+(memória da VM, instalador, painel, chave, endereço público para a verificação e cópias) está em `deploy/LEIAME.md`,
+seção "OmniRoute".
 
 A URL **termina em `/v1`**; sem isso o app recusa a configuração. A chave `OMNIROUTE_API_KEY` é criada no painel do
-OmniRoute e vai no `.env` (nunca no repositório).
+OmniRoute e vai no `.env` do site (nunca no repositório). As chaves dos provedores ficam só no OmniRoute, cifradas.
+
+Para conferir a pilha do OmniRoute sem VM, com Docker: `deploy/testes/omniroute.sh`.
 
 ## Variáveis
 

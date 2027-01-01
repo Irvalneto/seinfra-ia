@@ -22,3 +22,6 @@
 		reverse_proxy frontend:3000
 	}
 }
+
+# Sites extras opcionais, criados na VM (ex.: deploy/omniroute/instalar.sh --publico); fora do git
+import /etc/caddy/sites/*.caddy
