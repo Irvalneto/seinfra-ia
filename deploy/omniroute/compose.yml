@@ -1,0 +1,62 @@
+# OmniRoute (gateway de modelos no formato OpenAI) ao lado da IA do Controle Interno. Opcional.
+# Uso: sudo /opt/seinfra-ia/deploy/omniroute/instalar.sh   (guia: docs/omniroute.md)
+# Configuração: deploy/omniroute/.env (modelo em env.exemplo; nunca no git).
+name: omniroute
+
+services:
+  redis:
+    image: redis:8.8.6-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  omniroute:
+    image: ${OMNIROUTE_IMAGEM:-cheaperinference/omniroute:latest}
+    restart: unless-stopped
+    stop_grace_period: 40s
+    env_file: ${OMNIROUTE_ENV_FILE:-.env}
+    environment:
+      DATA_DIR: /app/data
+      REDIS_URL: redis://redis:6379
+    # painel e /v1 só dentro da VM (túnel SSH); o app chega por http://omniroute:20128/v1 na rede do site
+    ports:
+      - "127.0.0.1:${OMNIROUTE_PORTA_LOCAL:-20128}:20128"
+    volumes:
+      - dados:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [default, seinfra]
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 180s
+
+  # cópia diária dos dados do OmniRoute (provedores com chaves cifradas, combos, chaves de acesso), 7 dias
+  backup:
+    image: redis:8.8.6-alpine
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "while true; do /backup.sh || echo 'backup falhou'; sleep 86400; done"]
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - dados:/dados:ro
+      - copias:/backups
+
+volumes:
+  redis:
+  dados:
+  copias:
+
+networks:
+  # rede criada pela pilha do site (deploy/compose.yml, projeto seinfra)
+  seinfra:
+    external: true
+    name: ${SEINFRA_REDE:-seinfra_default}

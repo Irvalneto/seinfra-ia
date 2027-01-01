@@ -11,3 +11,5 @@ backend/.venv/
 
 # segredos da VM
 deploy/.env
+deploy/omniroute/.env
+deploy/caddy-sites/*.caddy

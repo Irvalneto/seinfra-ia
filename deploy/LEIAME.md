@@ -180,6 +180,79 @@ O Claude como provedor ainda precisa de uma verificação com a chave real (veja
    - para o Claude responder às perguntas, tire também o `#` da linha `SEINFRA_PROVEDOR=claude`. Sem isso, o Gemini continua como principal e, com a chave da Anthropic presente, o Claude vira o reserva automático.
 2. Aplique: `sudo docker compose up -d`.
 
+## OmniRoute (opcional)
+
+O OmniRoute é um gateway de modelos que fica na mesma VM e dá ao site um só endereço para respostas, OCR e busca, com provedores gratuitos variados. O que ele faz, os riscos e as variáveis estão em `docs/omniroute.md`. Instalar não muda o site: ele só passa a usar o OmniRoute quando você trocar as variáveis, depois da verificação ao vivo.
+
+### 1. Memória da VM
+
+O OmniRoute não cabe ao lado do site numa e2-small (2 GB); o instalador recusa máquinas com menos de 4 GB. Passe a VM para **e2-medium** (4 GB), o que aumenta o custo mensal (confira o preço no console). No Cloud Shell, com o site fora do ar por uns 2 minutos (o IP fixo e os dados são mantidos):
+
+```bash
+gcloud compute instances stop seinfra-ia --zone=southamerica-east1-a
+gcloud compute instances set-machine-type seinfra-ia --zone=southamerica-east1-a --machine-type=e2-medium
+gcloud compute instances start seinfra-ia --zone=southamerica-east1-a
+```
+
+### 2. Instalar
+
+Dentro da VM, com o site no ar:
+
+```bash
+sudo /opt/seinfra-ia/deploy/atualizar.sh
+sudo /opt/seinfra-ia/deploy/omniroute/instalar.sh
+```
+
+O `atualizar.sh` traz esta versão do repositório. O instalador cria `deploy/omniroute/.env` (só o root lê), sobe o OmniRoute e o Redis dele, e o liga à rede do site: o backend o alcança em `http://omniroute:20128/v1`. O painel fica só dentro da VM. A primeira vez baixa uns 600 MB.
+
+### 3. Configurar no painel
+
+No Cloud Shell, abra um túnel até a VM e deixe-o aberto:
+
+```bash
+gcloud compute ssh seinfra-ia --zone=southamerica-east1-a -- -N -L 8080:127.0.0.1:20128
+```
+
+Clique em **Visualização na Web → Visualizar na porta 8080**. No painel:
+
+1. Crie a senha de login (não pule: sem senha, o login do painel fica desligado). O código de uso único que ele pede aparece na VM com `sudo docker compose -f /opt/seinfra-ia/deploy/omniroute/compose.yml logs omniroute | grep BOOTSTRAP`.
+2. Em **Providers**, conecte os provedores. Deixe de fora os que usam a sessão do navegador e não ligue o modo "stealth".
+3. Crie um combo para as consultas e outro para os pareceres (modelos que chamam ferramentas bem), escolha um modelo com visão para o OCR e um modelo de embeddings no formato `provedor/modelo`.
+4. Em **API Keys**, crie a chave do SEINFRA. Ela só aparece uma vez.
+
+### 4. Ligar o site ao OmniRoute
+
+Em `/opt/seinfra-ia/deploy/.env` (`sudo nano`), tire o `#` das linhas `SEINFRA_OMNIROUTE_BASE_URL=` e `OMNIROUTE_API_KEY=` e cole a chave depois do `=`. Aplique com `sudo docker compose up -d`, na pasta `deploy`. Por enquanto, não mude `SEINFRA_PROVEDOR`, `SEINFRA_OCR` nem `SEINFRA_EMBEDDINGS`: a troca vem depois da verificação ao vivo, e a da busca exige `seinfra-corpus reindexar` (veja `docs/omniroute.md`).
+
+### Endereço público, para a verificação ao vivo
+
+A verificação ao vivo roda fora da VM e precisa de um endereço com HTTPS:
+
+```bash
+sudo /opt/seinfra-ia/deploy/omniroute/instalar.sh --publico
+```
+
+O painel e o `/v1` passam a responder em `https://omniroute.<domínio do site>` (com o endereço automático, `omniroute.IP-COM-HIFENS.sslip.io`). O `/v1` exige a chave e o painel, a senha. Com domínio próprio, crie antes o registro DNS `omniroute` apontando para o IP da VM. Terminada a verificação, feche:
+
+```bash
+sudo /opt/seinfra-ia/deploy/omniroute/instalar.sh --fechar
+```
+
+### Atualizar e cópias
+
+O `atualizar.sh` não mexe no OmniRoute. Para trazer a versão nova dele:
+
+```bash
+cd /opt/seinfra-ia/deploy/omniroute && sudo docker compose pull && sudo docker compose up -d --wait
+```
+
+Os dados do OmniRoute (provedores, com as chaves cifradas, combos e chaves de acesso) são copiados todo dia, com 7 dias guardados. Para baixar a mais recente pelo Cloud Shell:
+
+```bash
+gcloud compute ssh seinfra-ia --zone=southamerica-east1-a --command \
+  'sudo docker run --rm -v omniroute_copias:/b alpine sh -c "cat \$(ls -t /b/*.tar.gz | head -1)"' > omniroute-backup.tar.gz
+```
+
 ## Desligar e apagar
 
 Para parar de pagar a VM, apague-a pelo Cloud Shell. Isso apaga também os dados, então baixe uma cópia de segurança antes:

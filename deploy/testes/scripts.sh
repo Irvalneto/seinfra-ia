@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 falha() { echo "FALHOU: $*" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-shellcheck -x ./*.sh testes/*.sh || falha "shellcheck"
+shellcheck -x ./*.sh omniroute/*.sh testes/*.sh || falha "shellcheck"
 
 # shellcheck source=lib.sh
 . ./lib.sh
@@ -37,4 +37,16 @@ linha_up=$(grep -n 'up -d --build' instalar.sh | head -1 | cut -d: -f1)
 if [ -z "$linha_swap" ] || [ -z "$linha_up" ] || [ "$linha_swap" -ge "$linha_up" ]; then falha "swap depois do build"; fi
 ! grep -Eq '(echo|printf).*\$\{?(gemini|anthropic)' instalar.sh || falha "instalar.sh mostra chave"
 grep -q 'read -rs' lib.sh || falha "leitura de segredo com eco"
+# OmniRoute: site público pelo Caddy, memória mínima e opções do instalador
+escrever_site_omniroute "$tmp/omniroute.caddy"
+# shellcheck disable=SC2016  # placeholder do Caddy, literal
+grep -qF 'omniroute.{$SEINFRA_DOMINIO} {' "$tmp/omniroute.caddy" || falha "site do OmniRoute sem o domínio"
+grep -qF 'reverse_proxy omniroute:20128' "$tmp/omniroute.caddy" || falha "site do OmniRoute sem o proxy"
+printf 'MemTotal:        4010284 kB\nMemFree: 1 kB\n' >"$tmp/meminfo"
+[ "$(memoria_total_kb "$tmp/meminfo")" = "4010284" ] || falha "memoria_total_kb"
+if ./omniroute/instalar.sh --outra >/dev/null 2>&1; then falha "instalar.sh do OmniRoute aceitou opção desconhecida"; fi
+grep -qx 'REQUIRE_API_KEY=true' omniroute/env.exemplo || falha "OmniRoute sem exigir chave"
+grep -q '"127.0.0.1:' omniroute/compose.yml || falha "OmniRoute publica porta fora da VM"
+grep -q 'caddy-sites:/etc/caddy/sites:ro' compose.yml || falha "Caddy sem a pasta de sites extras"
+grep -qx 'import /etc/caddy/sites/\*.caddy' Caddyfile || falha "Caddyfile sem importar os sites extras"
 echo "scripts: ok"
