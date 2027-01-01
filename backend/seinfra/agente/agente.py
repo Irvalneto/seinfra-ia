@@ -8,7 +8,7 @@ from ..busca.hibrida import Resultado
 from ..busca.referencias import Referencia, extrair_referencias, resolver
 from .ferramentas import ContextoFerramentas, declaracoes, executar_ferramenta
 from .harness import Harness, compor_prompt_sistema
-from .llm import (AvisoModelo, ErroModelo, Esforco, ModeloLLM, PedidoFerramenta, RespostaFerramenta, RodadaBruta,
+from .llm import (AvisoModelo, ErroModelo, Esforco, FimModelo, ModeloLLM, PedidoFerramenta, RespostaFerramenta, RodadaBruta,
                   TextoParcial, Turno)
 from .provedores import Provedor
 from .textos import AVISO_LIMITE_RODADAS, AVISO_MINUTA
@@ -94,6 +94,8 @@ class EventoFim:
     avisos: list[str]
     documentos: list[dict]
     completa: bool
+    provedor: str | None = None  # quem respondeu (a reserva, se ela respondeu)
+    modelo: str | None = None  # o modelo servido, senão o configurado do provedor que respondeu
     tipo: str = field(default="fim", init=False)
 
 
@@ -238,6 +240,8 @@ class Agente:
                     avisos.append(ev.texto)
                 elif isinstance(ev, RodadaBruta):
                     bruto = ev.conteudo
+                elif isinstance(ev, FimModelo) and ev.modelo:
+                    estado["modelo"] = ev.modelo
             if not pedidos:
                 return
             turnos.append(Turno("modelo", texto=texto_rodada or None, chamadas=pedidos, bruto=bruto))
@@ -262,7 +266,7 @@ class Agente:
             # cada tentativa recomeça do zero: leituras e minutas de uma tentativa descartada não contam
             ctx = ContextoFerramentas(self.conn, self.embedder, self.harness, documentos_conversa=list(documentos or []))
             turnos = anteriores + [Turno("usuario", texto=pergunta)]
-            avisos, estado = list(avisos_base), {"resposta": "", "mostrou_texto": False}
+            avisos, estado = list(avisos_base), {"resposta": "", "mostrou_texto": False, "modelo": None}
             try:
                 yield from self._tentativa(provedor, sistema, turnos, modo, ctx, avisos, estado)
             except ErroModelo as e:
@@ -301,4 +305,5 @@ class Agente:
         yield EventoCitacoes(citacoes)
         for a in avisos:
             yield EventoAviso(a)
-        yield EventoFim(resposta, citacoes, avisos, documentos, completa=True)
+        yield EventoFim(resposta, citacoes, avisos, documentos, completa=True, provedor=provedor.nome,
+                        modelo=estado["modelo"] or self._nome_modelo(provedor, modo))

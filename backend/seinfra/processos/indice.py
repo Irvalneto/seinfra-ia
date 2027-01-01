@@ -9,6 +9,7 @@ import psycopg
 
 from ..busca.embeddings import Embedder
 from ..busca.hibrida import RRF_K, preparar_consulta_textual
+from ..busca.identidade import IdentidadeDiferente, embedder_confere
 from .extracao import Pagina
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,11 @@ class TrechoProcesso:
     score: float = 0.0
 
 
+def texto_embedding_pagina(numero: int, texto: str) -> str:
+    """Texto enviado ao modelo de embeddings para uma página (o mesmo no envio e no reindexar)."""
+    return f"pág. {numero}\n{texto}"
+
+
 def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pagina], embedder: Embedder | None) -> bool:
     """Grava (ou substitui) as páginas; devolve False se os embeddings não puderam ser calculados."""
     com_texto = [p for p in paginas if p.origem not in ("pendente_ocr", "vazia") and p.texto.strip()]
@@ -34,20 +40,34 @@ def gravar_paginas(conn: psycopg.Connection, documento_id: int, paginas: list[Pa
     ok = True
     if embedder is not None and com_texto:
         try:
-            vs = embedder.embed_documentos([f"pág. {p.numero}\n{p.texto}" for p in com_texto])
+            vs = embedder.embed_documentos([texto_embedding_pagina(p.numero, p.texto) for p in com_texto])
             vetores = {p.numero: v for p, v in zip(com_texto, vs)}
         except Exception as e:  # noqa: BLE001 — cota do Gemini etc.: a busca textual continua funcionando
             logger.warning("embeddings das páginas indisponíveis (%s)", e.__class__.__name__)
             ok = False
-    with conn.cursor() as cur:
-        cur.executemany(
-            """INSERT INTO paginas_documento (documento_id, numero, texto, origem, embedding)
+    sql = """INSERT INTO paginas_documento (documento_id, numero, texto, origem, embedding)
                VALUES (%s, %s, %s, %s, %s)
                ON CONFLICT (documento_id, numero) DO UPDATE
-               SET texto = EXCLUDED.texto, origem = EXCLUDED.origem, embedding = EXCLUDED.embedding""",
-            [(documento_id, p.numero, p.texto, p.origem,
-              np.array(vetores[p.numero], dtype=np.float32) if p.numero in vetores else None) for p in paginas],
-        )
+               SET texto = EXCLUDED.texto, origem = EXCLUDED.origem, embedding = EXCLUDED.embedding"""
+
+    def _linhas(com_vetor: bool):
+        return [(documento_id, p.numero, p.texto, p.origem,
+                 np.array(vetores[p.numero], dtype=np.float32) if com_vetor and p.numero in vetores else None)
+                for p in paginas]
+
+    try:
+        with conn.transaction(), conn.cursor() as cur:
+            if vetores and not embedder_confere(conn, embedder, "paginas_documento", escrita=True):
+                # troca para outro modelo feita com esta aplicação no ar: grava o texto sem vetor; o
+                # `seinfra-corpus reindexar` com a configuração nova completa depois
+                logger.warning("embeddings das páginas são de outro modelo que o indexado; gravadas sem embedding")
+                vetores, ok = {}, False
+            cur.executemany(sql, _linhas(True))
+    except psycopg.errors.DataException as e:  # dimensão do banco mudou: grava o texto sem vetor
+        logger.warning("vetores das páginas incompatíveis com o banco (%s); gravadas sem embedding", e.__class__.__name__)
+        with conn.transaction(), conn.cursor() as cur:
+            cur.executemany(sql, _linhas(False))
+        ok = False
     conn.commit()
     return ok
 
@@ -84,11 +104,14 @@ def buscar_no_processo(conn: psycopg.Connection, embedder: Embedder, documento_i
     ).fetchall()
     try:
         vetor = np.array(embedder.embed_consulta(consulta), dtype=np.float32)
-        vetoriais = conn.execute(
-            f"""SELECT documento_id, numero, texto, origem FROM paginas_documento
-                WHERE documento_id = %s AND embedding IS NOT NULL ORDER BY embedding <=> %s LIMIT {TOP_CANDIDATOS}""",
-            (documento_id, vetor),
-        ).fetchall()
+        with conn.transaction():
+            if not embedder_confere(conn, embedder, "paginas_documento", escrita=False):
+                raise IdentidadeDiferente("embedder de outro modelo que o indexado")
+            vetoriais = conn.execute(
+                f"""SELECT documento_id, numero, texto, origem FROM paginas_documento
+                    WHERE documento_id = %s AND embedding IS NOT NULL ORDER BY embedding <=> %s LIMIT {TOP_CANDIDATOS}""",
+                (documento_id, vetor),
+            ).fetchall()
     except Exception as e:  # noqa: BLE001
         logger.warning("embedding da consulta indisponível (%s); busca no processo só textual", e.__class__.__name__)
         vetoriais = []

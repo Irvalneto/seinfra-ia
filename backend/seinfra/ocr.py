@@ -1,6 +1,7 @@
 """OCR de páginas escaneadas: Gemini (padrão) e Tesseract local (reserva quando a cota do Gemini acaba)."""
 
 import logging
+import re
 import shutil
 import subprocess
 from typing import Protocol
@@ -76,6 +77,38 @@ class ClaudeOcr:
         return "".join(b.text for b in resp.content if getattr(b, "type", None) == "text").strip()
 
 
+class OmniRouteOcr:
+    """OCR pelo OmniRoute (SEINFRA_OCR=omniroute): a página vai como imagem PNG, no formato de chat da OpenAI."""
+
+    ultimo_motor = "omniroute"
+
+    def __init__(self, client, modelo: str):
+        self._client = client
+        self._modelo = modelo
+
+    def texto_da_pagina(self, png: bytes) -> str:
+        import base64
+
+        import openai
+
+        url = "data:image/png;base64," + base64.b64encode(png).decode()
+        conteudo = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": PROMPT_OCR}]
+        try:
+            resp = self._client.chat.completions.create(model=self._modelo, max_tokens=8000,
+                                                        messages=[{"role": "user", "content": conteudo}])
+        except openai.APIStatusError as e:
+            if e.status_code in (429, 402):  # cota ou crédito: o resto do documento vai ao Tesseract
+                raise CotaOcrEsgotada("limite de uso do OmniRoute atingido") from e
+            raise  # 403 e demais: só esta página vai à reserva
+        escolha = resp.choices[0]
+        if escolha.finish_reason == "length":  # texto cortado não pode ser gravado como página completa
+            raise RuntimeError("leitura do OmniRoute cortada por tamanho")
+        if escolha.finish_reason == "content_filter":
+            raise RuntimeError("o OmniRoute bloqueou a leitura desta página")
+        texto = (escolha.message.content or "").strip()
+        return re.sub(r"^<think>.*?</think>", "", texto, count=1, flags=re.DOTALL).strip()
+
+
 class TesseractOcr:
     """OCR local com o binário `tesseract` (pacotes tesseract-ocr e tesseract-ocr-por)."""
 
@@ -139,7 +172,7 @@ class OcrComReserva:
         return texto
 
 
-def criar_ocr(settings, cliente_gemini, cliente_claude=None) -> Ocr | None:
+def criar_ocr(settings, cliente_gemini, cliente_claude=None, cliente_omniroute=None) -> Ocr | None:
     tesseract = TesseractOcr() if TesseractOcr.disponivel() else None
     if settings.ocr == "tesseract":
         return tesseract
@@ -148,4 +181,10 @@ def criar_ocr(settings, cliente_gemini, cliente_claude=None) -> Ocr | None:
 
         return OcrComReserva(ClaudeOcr(cliente_claude or criar_cliente_claude(settings), settings.claude_ocr_model),
                              tesseract)
+    if settings.ocr == "omniroute":
+        from .agente.openai_compat import criar_cliente_openai
+
+        cliente = cliente_omniroute or criar_cliente_openai(settings.omniroute_base_url, settings.omniroute_api_key,
+                                                            settings.llm_timeout_s)
+        return OcrComReserva(OmniRouteOcr(cliente, settings.omniroute_ocr_model), tesseract)
     return OcrComReserva(GeminiOcr(cliente_gemini, settings.ocr_model), tesseract)

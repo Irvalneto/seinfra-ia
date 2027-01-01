@@ -41,7 +41,12 @@ CREATE TABLE IF NOT EXISTS dispositivos (
 );
 
 CREATE INDEX IF NOT EXISTS dispositivos_tsv ON dispositivos USING gin(tsv);
-CREATE INDEX IF NOT EXISTS dispositivos_emb ON dispositivos USING hnsw (embedding vector_cosine_ops);
+DO $$
+BEGIN
+  IF (SELECT atttypmod FROM pg_attribute WHERE attrelid = 'dispositivos'::regclass AND attname = 'embedding') <= 2000 THEN
+    CREATE INDEX IF NOT EXISTS dispositivos_emb ON dispositivos USING hnsw (embedding vector_cosine_ops);
+  END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS dispositivos_norma_art ON dispositivos(norma_id, artigo);
 
 -- Migração: bancos criados antes de f_normalizar têm tsv com f_unaccent; recria a coluna.
@@ -109,23 +114,42 @@ CREATE TABLE IF NOT EXISTS documentos_enviados (
 CREATE TABLE IF NOT EXISTS paginas_documento (
   documento_id bigint NOT NULL REFERENCES documentos_enviados(id) ON DELETE CASCADE, numero int NOT NULL,
   texto text NOT NULL,
-  origem text NOT NULL CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia')),
+  origem text NOT NULL CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'ocr_omniroute', 'pendente_ocr', 'vazia')),
   tsv tsvector GENERATED ALWAYS AS (to_tsvector('portuguese', f_normalizar(texto))) STORED,
   embedding vector(768), PRIMARY KEY (documento_id, numero));
 CREATE INDEX IF NOT EXISTS paginas_documento_tsv ON paginas_documento USING gin(tsv);
 
--- Migração (Plano 5): bancos criados antes do OCR pelo Claude não aceitam a origem 'ocr_claude'.
+-- Migração (Planos 5 e 8): bancos antigos não aceitam as origens 'ocr_claude' e 'ocr_omniroute'.
 DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
-    WHERE conname = 'paginas_documento_origem_check' AND pg_get_constraintdef(oid) LIKE '%ocr_claude%'
+    WHERE conname = 'paginas_documento_origem_check' AND pg_get_constraintdef(oid) LIKE '%ocr_omniroute%'
   ) THEN
     ALTER TABLE paginas_documento DROP CONSTRAINT IF EXISTS paginas_documento_origem_check;
     ALTER TABLE paginas_documento ADD CONSTRAINT paginas_documento_origem_check
-      CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia'));
+      CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'ocr_omniroute', 'pendente_ocr', 'vazia'));
   END IF;
 END $$;
+
+-- Identidade dos embeddings indexados (uma linha só): vetores de modelos diferentes nunca se misturam.
+CREATE TABLE IF NOT EXISTS identidade_busca (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  chave text NOT NULL,
+  modelo text NOT NULL,
+  dim int NOT NULL,
+  gravado_em timestamptz NOT NULL DEFAULT now()
+);
+
+-- Reindexação para outro modelo em andamento (uma linha só): os vetores novos ficam em embedding_novo
+-- (colunas-sombra criadas por seinfra-corpus reindexar) até a troca.
+CREATE TABLE IF NOT EXISTS reindexacao (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  chave text NOT NULL,
+  modelo text NOT NULL,
+  dim int NOT NULL,
+  iniciado_em timestamptz NOT NULL DEFAULT now()
+);
 
 -- ===== Normas enviadas pela administração (Plano 7) =====
 CREATE TABLE IF NOT EXISTS normas_enviadas (

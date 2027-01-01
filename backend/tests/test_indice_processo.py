@@ -69,3 +69,14 @@ def test_regravar_pagina_substitui(db, doc):
     [p] = ler_paginas(db, doc, 4, 4)
     assert (p.texto, p.origem) == ("Texto novo da página quatro", "ocr_tesseract")
     assert db.execute("select count(*) n from paginas_documento where documento_id=%s", (doc,)).fetchone()["n"] == 5
+
+
+def test_gravar_paginas_sem_embedding_se_a_dimensao_mudou(db):
+    from seinfra.busca.identidade import ajustar_dimensao
+
+    ajustar_dimensao(db, 1024)
+    db.commit()
+    _, did, _ = criar_documento(db, paginas_total=5)
+    assert gravar_paginas(db, did, [Pagina(i + 1, t, "texto") for i, t in enumerate(TEXTOS)], FakeEmbedder(768)) is False
+    assert db.execute("select count(*) n from paginas_documento where embedding is null").fetchone()["n"] == 5
+    assert buscar_no_processo(db, FakeEmbedder(768), did, "contrato assinado")[0].numero == 3

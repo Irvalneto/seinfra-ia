@@ -152,3 +152,119 @@ def test_cache_guarda_lotes_ja_obtidos_quando_a_cota_acaba(tmp_path):
     with pytest.raises(CotaDiariaEsgotada):
         c.embed_documentos(["a", "b", "c", "d"])
     assert c.pendentes(["a", "b", "c", "d"]) == ["c", "d"]
+
+
+# ---- OmniRouteEmbedder ----
+import httpx
+import openai
+
+from seinfra.busca.embeddings import CotaDiariaEsgotada, DimensaoInesperada, OmniRouteEmbedder
+
+
+def _erro_status(codigo: int):
+    req = httpx.Request("POST", "http://x/v1/embeddings")
+    return openai.APIStatusError("falha", response=httpx.Response(codigo, request=req), body=None)
+
+
+class ClienteOmni:
+    def __init__(self, vetor=None, falhas=(), embaralhar=False, quantidade=None):
+        self.chamadas, self.falhas, self.embaralhar, self.quantidade = [], list(falhas), embaralhar, quantidade
+        self.vetor = vetor or [3.0, 4.0]
+        self.embeddings = self
+
+    def create(self, **kw):
+        if self.falhas:
+            raise self.falhas.pop(0)
+        self.chamadas.append(kw)
+        n = len(kw["input"]) if self.quantidade is None else self.quantidade
+        itens = [SimpleNamespace(index=i, embedding=[self.vetor[0] + i, self.vetor[1]] + [0.0] * (len(self.vetor) - 2))
+                 for i in range(n)]
+        if self.embaralhar:
+            itens.reverse()
+        return SimpleNamespace(data=itens)
+
+
+def _omni(cliente, dim=2, **kw):
+    return OmniRouteEmbedder(cliente, "modelo-x", dim, dormir=lambda s: None, **kw)
+
+
+def test_omniroute_embedder_pede_o_modelo_e_aplica_prefixos():
+    c = ClienteOmni()
+    e = _omni(c, prefixo_consulta="query: ", prefixo_documento="passage: ")
+    e.embed_consulta("art. 125")
+    assert c.chamadas[-1]["input"] == ["query: art. 125"] and "dimensions" not in c.chamadas[-1]
+    assert c.chamadas[-1]["model"] == "modelo-x" and c.chamadas[-1]["encoding_format"] == "float"
+    e.embed_documentos(["a", "b"])
+    assert c.chamadas[-1]["input"] == ["passage: a", "passage: b"]
+    assert e.modelo == "modelo-x" and e.dim == 2
+
+
+def test_pedir_dimensao_envia_dimensions():
+    c = ClienteOmni()
+    _omni(c, pedir_dimensao=True).embed_consulta("x")
+    assert c.chamadas[-1]["dimensions"] == 2
+
+
+def test_itens_fora_de_ordem_sao_ordenados_por_index():
+    c = ClienteOmni(embaralhar=True)
+    v = _omni(c).embed_documentos(["a", "b", "c"])
+    assert v == [pytest.approx([(3 + i) / math.hypot(3 + i, 4), 4 / math.hypot(3 + i, 4)]) for i in range(3)]
+
+
+def test_quantidade_errada_e_erro():
+    with pytest.raises(RuntimeError):
+        _omni(ClienteOmni(quantidade=1)).embed_documentos(["a", "b"])
+
+
+def test_dimensao_diferente_e_erro_claro():
+    c = ClienteOmni(vetor=[1.0] * 1024)
+    with pytest.raises(DimensaoInesperada, match="devolveu 1024 dimensões; SEINFRA_EMBED_DIM=768"):
+        _omni(c, dim=768).embed_consulta("x")
+
+
+def test_lotes_de_64():
+    c = ClienteOmni()
+    v = _omni(c).embed_documentos([str(i) for i in range(130)])
+    assert [len(x["input"]) for x in c.chamadas] == [64, 64, 2] and len(v) == 130
+
+
+def test_429_repete_e_depois_vira_cota():
+    c = ClienteOmni(falhas=[_erro_status(429)])
+    assert _omni(c).embed_consulta("x")
+    esperas = []
+    c = ClienteOmni(falhas=[_erro_status(429)] * 10)
+    e = OmniRouteEmbedder(c, "m", 2, tentativas=3, dormir=esperas.append)
+    with pytest.raises(CotaDiariaEsgotada):
+        e.embed_consulta("x")
+    assert len(esperas) == 2 and esperas[1] > esperas[0] and max(esperas) <= 60
+
+
+def test_5xx_e_timeout_repetem_e_depois_propagam():
+    c = ClienteOmni(falhas=[_erro_status(503), openai.APITimeoutError(request=httpx.Request("POST", "http://x"))])
+    assert _omni(c).embed_consulta("x")
+    c = ClienteOmni(falhas=[_erro_status(500)] * 10)
+    with pytest.raises(openai.APIStatusError):
+        OmniRouteEmbedder(c, "m", 2, tentativas=2, dormir=lambda s: None).embed_consulta("x")
+
+
+def test_402_vira_cota_na_hora():
+    c = ClienteOmni(falhas=[_erro_status(402)])
+    with pytest.raises(CotaDiariaEsgotada):
+        _omni(c).embed_consulta("x")
+    assert not c.falhas
+
+
+def test_outro_4xx_erro_na_hora():
+    c = ClienteOmni(falhas=[_erro_status(400), _erro_status(400)])
+    with pytest.raises(openai.APIStatusError):
+        _omni(c).embed_consulta("x")
+    assert len(c.falhas) == 1
+
+
+def test_vetores_normalizados():
+    v = _omni(ClienteOmni()).embed_consulta("x")
+    assert math.isclose(math.hypot(*v), 1.0)
+
+
+def test_fake_embedder_com_outra_dimensao():
+    assert len(FakeEmbedder(32).embed_consulta("medição")) == 32

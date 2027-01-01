@@ -98,3 +98,25 @@ def test_schema_migra_check_antigo(db):
                   CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'pendente_ocr', 'vazia'))""")
     aplicar_schema(db)
     _pagina(db, "ocr_claude")
+
+
+def test_origem_ocr_omniroute_aceita(db):
+    from seinfra.db.conn import aplicar_schema
+    aplicar_schema(db)
+    _pagina(db, "ocr_omniroute")
+
+
+def test_migracao_da_origem_e_idempotente(db):
+    from seinfra.db.conn import aplicar_schema
+    aplicar_schema(db)
+    aplicar_schema(db)
+    _pagina(db, "ocr_omniroute")
+
+
+def test_migracao_de_banco_com_ocr_claude_sem_omniroute(db):
+    from seinfra.db.conn import aplicar_schema
+    db.execute("ALTER TABLE paginas_documento DROP CONSTRAINT paginas_documento_origem_check")
+    db.execute("""ALTER TABLE paginas_documento ADD CONSTRAINT paginas_documento_origem_check
+                  CHECK (origem IN ('texto', 'ocr_gemini', 'ocr_tesseract', 'ocr_claude', 'pendente_ocr', 'vazia'))""")
+    aplicar_schema(db)
+    _pagina(db, "ocr_omniroute")

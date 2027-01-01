@@ -86,8 +86,9 @@ class Processador:
         self._status(conn, doc["id"], status)
         paginas = [(r["numero"], r["texto"]) for r in conn.execute(
             "SELECT numero, texto FROM paginas_documento WHERE documento_id = %s ORDER BY numero", (doc["id"],))]
+        uso: dict = {}
         try:
-            sumario = gerar_sumario(self._llm, self._modelo_sumario, paginas)
+            sumario = gerar_sumario(self._llm, self._modelo_sumario, paginas, uso)
             conn.execute("UPDATE documentos_enviados SET sumario = %s WHERE id = %s", (Jsonb(sumario), doc["id"]))
             conn.commit()
         except Exception as e:  # noqa: BLE001 — sem sumário o documento continua utilizável
@@ -95,7 +96,8 @@ class Processador:
             logger.warning("sumário do documento %s indisponível (%s)", doc["id"], e.__class__.__name__)
         conn.execute("INSERT INTO auditoria (usuario_id, acao, detalhe) VALUES (%s, 'documento_processado', %s)",
                      (doc["usuario_id"], Jsonb({"documento_id": doc["id"], "paginas": len(paginas), "status": status,
-                                                 "pendentes_ocr": pendentes})))
+                                                 "pendentes_ocr": pendentes,
+                                                 "modelo_sumario": uso.get("modelo")})))
         conn.commit()
 
     def processar(self, documento_id: int) -> None:

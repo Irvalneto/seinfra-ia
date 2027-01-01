@@ -3,7 +3,7 @@
 import json
 import re
 
-from ..agente.llm import ModeloLLM, TextoParcial, Turno
+from ..agente.llm import FimModelo, ModeloLLM, TextoParcial, Turno
 
 MAX_INDICE = 400_000
 CHARS_POR_PAGINA = 400
@@ -46,10 +46,20 @@ def _validos(itens, ultima_pagina: int) -> list[dict]:
     return validos
 
 
-def gerar_sumario(llm: ModeloLLM, modelo: str, paginas: list[tuple[int, str]]) -> list[dict]:
-    """Levanta ErroModelo se o modelo falhar; devolve [] se a resposta não for um JSON válido."""
-    texto = "".join(e.texto for e in llm.gerar(SISTEMA, [Turno("usuario", texto=_indice(paginas))], [], modelo, esforco="analise")
-                    if isinstance(e, TextoParcial))
+def gerar_sumario(llm: ModeloLLM, modelo: str, paginas: list[tuple[int, str]], uso: dict | None = None) -> list[dict]:
+    """Levanta ErroModelo se o modelo falhar; devolve [] se a resposta não for um JSON válido.
+
+    `uso["modelo"]` recebe o modelo servido (senão o configurado), para a auditoria.
+    """
+    partes, servido = [], None
+    for e in llm.gerar(SISTEMA, [Turno("usuario", texto=_indice(paginas))], [], modelo, esforco="analise"):
+        if isinstance(e, TextoParcial):
+            partes.append(e.texto)
+        elif isinstance(e, FimModelo) and e.modelo:
+            servido = e.modelo
+    if uso is not None:
+        uso["modelo"] = servido or modelo
+    texto = "".join(partes)
     bruto = re.sub(r"^```(?:json)?\s*|\s*```$", "", texto.strip())
     try:
         itens = json.loads(bruto)

@@ -13,6 +13,7 @@ import psycopg
 
 from ..corpus.modelos import Orgao
 from .embeddings import Embedder
+from .identidade import IdentidadeDiferente, embedder_confere
 from .referencias import extrair_referencias, resolver
 
 # Siglas e termos do domínio expandidos só na busca textual (a vetorial recebe a pergunta original).
@@ -197,7 +198,14 @@ def buscar(
         logger.warning("embedding da consulta indisponível (%s); busca só textual", e.__class__.__name__)
         vetoriais = []
     else:
-        vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
+        try:
+            with conn.transaction():
+                if not embedder_confere(conn, embedder, "dispositivos", escrita=False):
+                    raise IdentidadeDiferente("embedder de outro modelo que o indexado")
+                vetoriais = conn.execute(_sql_vetorial(where), [*params, vetor]).fetchall()
+        except (psycopg.errors.DataException, IdentidadeDiferente) as e:  # aplicação antiga após a troca de modelo
+            logger.warning("vetores do banco incompatíveis com a consulta (%s); busca só textual", e.__class__.__name__)
+            vetoriais = []
 
     # 4. Fusão por ranking recíproco.
     pontos: dict[int, float] = {}
